@@ -3,7 +3,7 @@ name: CONVER — сборка и тест всех форматов
 on:
   push:
     branches: [main]
-    paths-ignore: ['android/**', '.github/workflows/android.yml']
+    paths-ignore: ['android/**', '.github/workflows/android.yml', 'telegram-bot/**']
   workflow_dispatch:
 
 permissions:
