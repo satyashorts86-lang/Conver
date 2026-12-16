@@ -177,11 +177,8 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { pickFiles.launch(mimes(c)) }
         }
         box.addView(drop)
-        box.addView(ui.hbox().apply {
-            addView(ui.button("+ Файлы") { pickFiles.launch(mimes(c)) }); addView(View(this@MainActivity), LinearLayout.LayoutParams(ui.dp(8), 1))
-            addView(ui.button("+ Папка") { pickTree.launch(null) }); addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            if (list.isNotEmpty()) addView(ui.button("Очистить") { list.clear(); show(page) })
-        })
+        box.addView(ui.buttons(ui.button("+ Файлы") { pickFiles.launch(mimes(c)) }, ui.button("+ Папка") { pickTree.launch(null) },
+            if (list.isNotEmpty()) ui.button("Очистить") { list.clear(); show(page) } else null))
         // files
         if (list.isNotEmpty()) {
             val card = ui.card(ui.section("Файлы: ${list.size}"))
@@ -199,7 +196,7 @@ class MainActivity : AppCompatActivity() {
             box.addView(card)
         }
         // profile + settings
-        box.addView(profileCard(c))
+        if (c != Category.Document) box.addView(profileCard(c))
         when (c) { Category.Video -> videoSettings(box); Category.Audio -> audioSettings(box); Category.Image -> imageSettings(box); Category.Document -> docSettings(box) }
 
         // bottom bar
@@ -251,14 +248,13 @@ class MainActivity : AppCompatActivity() {
                     setOpt(c, Store.fromJson(Store.toJson(o), opt(c).javaClass)); toast("Профиль применён")
                 }.show()
             })
-        card.addView(ui.hbox().apply {
-            if (c == Category.Video || c == Category.Audio) { addView(ui.button("✨ Авто") {
-                val mi = files[c]!!.firstNotNullOfOrNull { media[it.uri] } ?: run { toast("Сначала добавьте файл"); return@button }
-                setOpt(c, if (c == Category.Video) Profiles.autoVideo(mi, vOpt) else Profiles.autoAudio(mi, aOpt)); toast("Подобрано по исходнику: ${mi.summary}")
-            }); addView(View(this@MainActivity), LinearLayout.LayoutParams(ui.dp(8), 1)) }
-            addView(ui.button("Сохранить профиль") { ui.input("Название профиля", "Мой профиль", numeric = false) { n -> if (n.isNotBlank()) { val m = Store.profiles(c); m[n.trim()] = Store.toJson(opt(c)); Store.saveProfiles(c, m); toast("Сохранено") ; show(page, true) } } })
-            if (user.isNotEmpty()) { addView(View(this@MainActivity), LinearLayout.LayoutParams(ui.dp(8), 1)); addView(ui.button("Удалить") { ui.choose("Удалить профиль", user.keys.toList(), -1) { i -> val m = Store.profiles(c); m.remove(m.keys.toList()[i]); Store.saveProfiles(c, m); show(page, true) } }) }
-        })
+        val auto = if (c == Category.Video || c == Category.Audio) ui.button("✨ Авто") {
+            val mi = files[c]!!.firstNotNullOfOrNull { media[it.uri] } ?: run { toast("Сначала добавьте файл"); return@button }
+            setOpt(c, if (c == Category.Video) Profiles.autoVideo(mi, vOpt) else Profiles.autoAudio(mi, aOpt)); toast("Подобрано по исходнику: ${mi.summary}")
+        } else null
+        val save = ui.button("Сохранить") { ui.input("Название профиля", "Мой профиль", numeric = false) { n -> if (n.isNotBlank()) { val m = Store.profiles(c); m[n.trim()] = Store.toJson(opt(c)); Store.saveProfiles(c, m); toast("Сохранено"); show(page, true) } } }
+        val del = if (user.isNotEmpty()) ui.button("Удалить") { ui.choose("Удалить профиль", user.keys.toList(), -1) { i -> val m = Store.profiles(c); m.remove(m.keys.toList()[i]); Store.saveProfiles(c, m); show(page, true) } } else null
+        card.addView(ui.buttons(auto, save, del))
         return card
     }
 
@@ -532,18 +528,9 @@ class MainActivity : AppCompatActivity() {
             queueSig = sig; box.removeAllViews()
             val q = JobQueue
             val head = ui.card(ui.text("", 13f, R.color.muted).apply { tag = "sum" }, ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { tag = "all"; max = 1000; progressDrawable = ContextCompat.getDrawable(this@MainActivity, R.drawable.progress_grad); layoutParams = ui.lp(h = ui.dp(8), top = 8) })
-            head.addView(ui.hbox().apply {
-                setPadding(0, ui.dp(10), 0, 0)
-                addView(ui.button(if (q.paused) "▶ Продолжить" else "⏸ Пауза") { q.setPaused(this@MainActivity, !q.paused); if (q.paused) toast("Пауза: текущие файлы доделаются, новые не начнутся") })
-                addView(View(this@MainActivity), LinearLayout.LayoutParams(ui.dp(6), 1))
-                addView(ui.button("Отменить всё") { q.cancelAll() })
-            })
-            head.addView(ui.hbox().apply {
-                setPadding(0, ui.dp(6), 0, 0)
-                addView(ui.button("Повторить ошибки") { q.retryFailed(this@MainActivity) })
-                addView(View(this@MainActivity), LinearLayout.LayoutParams(ui.dp(6), 1))
-                addView(ui.button("Очистить готовые") { q.clearFinished() })
-            })
+            head.addView(ui.buttons(ui.button(if (q.paused) "▶ Дальше" else "⏸ Пауза") { q.setPaused(this@MainActivity, !q.paused); if (q.paused) toast("Пауза: текущие файлы доделаются, новые не начнутся") },
+                ui.button("Отменить всё") { q.cancelAll() }))
+            head.addView(ui.buttons(ui.button("Повторить") { q.retryFailed(this@MainActivity) }, ui.button("Очистить") { q.clearFinished() }))
             head.addView(ui.row("Одновременно", "${q.maxParallel}") { ui.choose("Сколько файлов одновременно", (1..4).map { "$it" }, q.maxParallel - 1) { q.maxParallel = it + 1; q.pump(this); queueSig = "" } })
             box.addView(head)
             if (q.jobs.isEmpty()) box.addView(ui.note("Очередь пуста. Добавьте файлы в разделах «Видео», «Аудио», «Фото», «Документы» или отправьте их в CONVER из Галереи («Поделиться»).").apply { gravity = Gravity.CENTER; setPadding(ui.dp(20), ui.dp(40), ui.dp(20), 0) })

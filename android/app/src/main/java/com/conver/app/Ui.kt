@@ -35,9 +35,14 @@ class Ui(val c: Context) {
         views.filterNotNull().forEach { addView(it) }
     }
     fun button(t: String, accent: Boolean = false, click: () -> Unit) = MaterialButton(c).apply {
-        text = t; isAllCaps = false; textSize = 14f; cornerRadius = dp(12); setOnClickListener { click() }
+        text = t; isAllCaps = false; textSize = 14f; cornerRadius = dp(12); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(10), paddingTop, dp(10), paddingBottom); setOnClickListener { click() }
         if (accent) { background = ContextCompat.getDrawable(c, R.drawable.bg_grad); backgroundTintList = null; setTextColor(0xFFFFFFFF.toInt()) }
         else { backgroundTintList = android.content.res.ColorStateList.valueOf(col(R.color.surface2)); setTextColor(col(R.color.text)) }
+    }
+    /** row of buttons that share the width equally */
+    fun buttons(vararg b: android.view.View?) = hbox().apply {
+        setPadding(0, dp(6), 0, 0)
+        b.filterNotNull().forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (i > 0) marginStart = dp(6) }) }
     }
     /** "Label ........ Value ›" row that opens a picker */
     fun row(label: String, value: String, click: () -> Unit) = hbox().apply {
