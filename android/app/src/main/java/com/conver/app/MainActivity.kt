@@ -718,7 +718,7 @@ class MainActivity : AppCompatActivity() {
         val inSize = l.sumOf { it.size }; var est = 0L; var known = true
         for (f in l) when (c) {
             Category.Video -> media[f.uri]?.let { est += Ff.estimate((custom[f.uri] as? VideoOpt) ?: vOpt, it) } ?: run { known = false }
-            Category.Audio -> media[f.uri]?.let { est += Ff.estimateAudio((custom[f.uri] as? AudioOpt) ?: aOpt, it) } ?: run { known = false }
+            Category.Audio -> media[f.uri]?.let { est += Ff.estimateAudio((custom[f.uri] as? AudioOpt) ?: if (mode[c] == "compress") audioFor(f) else aOpt, it) } ?: run { known = false }
             else -> known = false
         }
         return "Файлов: ${l.size} · ${Fmt.size(inSize)}" + if (known && est > 0) "  →  примерно ${Fmt.size(est)} (${est * 100 / maxOf(1, inSize)}%)" else ""
