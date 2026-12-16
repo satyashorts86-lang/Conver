@@ -183,7 +183,7 @@ class MainActivity : AppCompatActivity() {
             Triple("Аудио", R.drawable.ic_audio) { nav.selectedItemId = R.id.t_audio },
             Triple("Фото", R.drawable.ic_image) { nav.selectedItemId = R.id.t_image },
             Triple("PDF", R.drawable.ic_doc) { show("doc") },
-            Triple("Объединить", R.drawable.ic_merge) { mode[Category.Audio] = "merge"; nav.selectedItemId = R.id.t_audio; toast("Добавьте 2 и больше аудио — они склеятся в один файл") },
+            Triple("Склеить", R.drawable.ic_merge) { mode[Category.Audio] = "merge"; nav.selectedItemId = R.id.t_audio; toast("Добавьте 2 и больше аудио — они склеятся в один файл") },
             Triple("Сжать видео", R.drawable.ic_compress) { setOptQuiet(Category.Video, Profiles.builtIn.first { it.name.startsWith("Сжать") }.opt); vTarget = null; nav.selectedItemId = R.id.t_video; toast("Профиль «Сжать (H.265)» — файл станет в 2–3 раза меньше") },
             Triple("Громкость", R.drawable.ic_volume) { aOpt.normalize = true; Store.saveOpt(Category.Audio, aOpt); nav.selectedItemId = R.id.t_audio; toast("Выравнивание громкости включено") },
             Triple("Видео → GIF", R.drawable.ic_gif) { vOpt.format = "gif"; vTarget = null; Store.saveOpt(Category.Video, vOpt); nav.selectedItemId = R.id.t_video })
@@ -857,4 +857,5 @@ class MainActivity : AppCompatActivity() {
     /** used by the UI smoke test */
     fun tourShow(p: String) = when (p) { "home" -> nav.selectedItemId = R.id.t_home; "video" -> nav.selectedItemId = R.id.t_video; "audio" -> nav.selectedItemId = R.id.t_audio; "image" -> nav.selectedItemId = R.id.t_image; "queue" -> nav.selectedItemId = R.id.t_queue; else -> show(p) }
     fun tourAdd(uris: List<Uri>) = addUris(uris, null)
+    fun tourScroll(y: Int) { scroll?.scrollTo(0, ui.dp(y)) }
 }

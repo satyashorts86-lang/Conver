@@ -98,7 +98,9 @@ class FormatsTest {
         fun snap(n: String) { Thread.sleep(1500); ui.takeScreenshot()?.let { b -> File(out, "$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
         snap("0-home")
         sc.onActivity { it.tourAdd(listOf(Uri.fromFile(vid))) }; Thread.sleep(2500); snap("1-video")
+        sc.onActivity { it.tourScroll(330) }; snap("1b-video-wave")
         sc.onActivity { it.tourAdd(listOf(Uri.fromFile(aud))) }; Thread.sleep(2500); snap("2-audio")
+        sc.onActivity { it.tourScroll(300) }; snap("2b-audio-wave")
         sc.onActivity { it.tourAdd(listOf(Uri.fromFile(png))) }; snap("3-image")
         sc.onActivity { it.tourShow("doc") }; snap("4-docs")
         sc.onActivity { it.convert(Category.Image) }; Thread.sleep(3000); snap("5-queue")
