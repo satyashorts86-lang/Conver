@@ -94,7 +94,7 @@ public class CategoryPage : UserControl
     </StackPanel>
     <TextBlock Grid.Column='2' Text='{Binding Ext}' FontSize='11' FontWeight='Bold' Foreground='#9A9BB0' VerticalAlignment='Center' Margin='8,0,0,0'/>
   </Grid></DataTemplate>");
-        _list.KeyDown += (_, e) => { if (e.Key == Key.Delete) RemoveSelected(); };
+        _list.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Delete) RemoveSelected(); };
         _list.MouseDoubleClick += (_, _) => { if (_list.SelectedItem is FileItem f) Ui.Open(f.Path); };
         var cm = new ContextMenu();
         void MI(string t, Action a) { var m = new MenuItem { Header = t }; m.Click += (_, _) => a(); cm.Items.Add(m); }
