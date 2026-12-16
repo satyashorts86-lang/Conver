@@ -268,6 +268,9 @@ class MainActivity : AppCompatActivity() {
             else -> {}
         }
     }
+    /** song already smaller than the chosen level: never raise its bitrate */
+    private fun audioFor(f: InFile): AudioOpt { val mi = media[f.uri]; val src = (mi?.audioBitrate ?: 0) / 1000
+        return if (src in 1 until aOpt.bitrate + 8) aOpt.copy(bitrate = maxOf(32, (src * 0.8).toInt() / 8 * 8)) else aOpt.copy() }
     private fun compressCard(c: Category): View {
         val lv = compLevel[c] ?: 1
         val card = ui.card(ui.hbox().apply {
@@ -295,7 +298,7 @@ class MainActivity : AppCompatActivity() {
                 h.post { if (r != null && r > 0) est.text = "${Fmt.size(f.size)} → примерно ${Fmt.size(r)}  (−${maxOf(0, 100 - r * 100 / maxOf(1, f.size))}%)" + (if (l.size > 1) " для «${f.name.take(18)}»" else "") else est.text = "Размер будет виден после сжатия" }
             }
         } else {
-            var e = 0L; for (f in l) media[f.uri]?.let { e += if (c == Category.Video) Ff.estimate(vOpt, it) else Ff.estimateAudio(aOpt, it) }
+            var e = 0L; for (f in l) media[f.uri]?.let { e += if (c == Category.Video) Ff.estimate(vOpt, it) else Ff.estimateAudio(audioFor(f), it) }
             est.text = if (e > 0) "${Fmt.size(inSize)} → примерно ${Fmt.size(e)}  (−${maxOf(0, 100 - e * 100 / maxOf(1, inSize))}%)" else "Считаю размер…"
         }
         return card
@@ -742,6 +745,8 @@ class MainActivity : AppCompatActivity() {
             if (l.size < 2) { toast("Для объединения нужно хотя бы 2 файла"); return }
             enqueue(listOf(Job(if (c == Category.Video) JobKind.MergeVideo else JobKind.MergeAudio, c, l.toList(), cloneOpt(c), "{name}_объединено"))); return
         }
+        if (mode[c] == "compress" && c == Category.Audio) { enqueue(l.map { Job(JobKind.Convert, c, listOf(it), audioFor(it), "{name}_сжато") }); return }
+        if (mode[c] == "compress") { enqueue(l.map { Job(JobKind.Convert, c, listOf(it), cloneOpt(c), "{name}_сжато") }); return }
         if (c == Category.Video && vTarget != null) {
             enqueue(l.map { Job(JobKind.ExtractAudio, Category.Audio, listOf(it), AudioOpt(format = vTarget!!, bitrate = maxOf(192, vOpt.audioBitrate), normalize = vOpt.normalize, trimStart = vOpt.trimStart, trimEnd = vOpt.trimEnd), pattern(Category.Audio)) }); return
         }
