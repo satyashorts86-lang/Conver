@@ -302,6 +302,7 @@ object Ff {
             o.width > 0 -> f += "scale=${o.width}:-1:flags=lanczos"
             o.height > 0 -> f += "scale=-1:${o.height}:flags=lanczos"
         }
+        if (o.maxSide > 0) f += "scale='min(iw,${o.maxSide})':'min(ih,${o.maxSide})':force_original_aspect_ratio=decrease:flags=lanczos"
         if (o.format == "ico") f += "scale='min(256,iw)':'min(256,ih)':force_original_aspect_ratio=decrease"
         if (o.gray) f += "format=gray"
         if (keyColor != null && o.background != "keep") f += "format=rgba,colorkey=0x${keyColor.removePrefix("#")}:${Fmt.n(o.backgroundFuzz / 100.0 + 0.01)}:0.08"

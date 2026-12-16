@@ -86,7 +86,7 @@ data class AudioOpt(
 data class ImageOpt(
     var format: String = "jpg", var width: Int = 0, var height: Int = 0, var scalePercent: Int = 0, var keepAspect: Boolean = true, var quality: Int = 90,
     var rotate: Int = 0, var flipH: Boolean = false, var flipV: Boolean = false, var gray: Boolean = false, var dpi: Int = 0, var strip: Boolean = false,
-    var background: String = "keep", var backgroundColor: String = "#FFFFFF", var backgroundFuzz: Int = 12, var gifDelay: Int = 500,
+    var background: String = "keep", var backgroundColor: String = "#FFFFFF", var backgroundFuzz: Int = 12, var gifDelay: Int = 500, var maxSide: Int = 0,
 )
 data class DocOpt(var format: String = "pdf", var dpi: Int = 150)
 

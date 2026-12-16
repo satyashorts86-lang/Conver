@@ -196,16 +196,19 @@ class MainActivity : AppCompatActivity() {
             Triple("Аудио", R.drawable.ic_audio) { nav.selectedItemId = R.id.t_audio },
             Triple("Фото", R.drawable.ic_image) { nav.selectedItemId = R.id.t_image },
             Triple("PDF", R.drawable.ic_doc) { show("doc") },
+            Triple("Сжать видео", R.drawable.ic_compress) { startCompress(Category.Video) },
+            Triple("Сжать фото", R.drawable.ic_compress) { startCompress(Category.Image) },
+            Triple("Сжать музыку", R.drawable.ic_compress) { startCompress(Category.Audio) },
             Triple("Склеить", R.drawable.ic_merge) { mode[Category.Audio] = "merge"; nav.selectedItemId = R.id.t_audio; toast("Добавьте 2 и больше аудио — они склеятся в один файл") },
-            Triple("Сжать видео", R.drawable.ic_compress) { setOptQuiet(Category.Video, Profiles.builtIn.first { it.name.startsWith("Сжать") }.opt); vTarget = null; nav.selectedItemId = R.id.t_video; toast("Профиль «Сжать (H.265)» — файл станет в 2–3 раза меньше") },
             Triple("Громкость", R.drawable.ic_volume) { aOpt.normalize = true; Store.saveOpt(Category.Audio, aOpt); nav.selectedItemId = R.id.t_audio; toast("Выравнивание громкости включено") },
             Triple("Видео → GIF", R.drawable.ic_gif) { vOpt.format = "gif"; vTarget = null; Store.saveOpt(Category.Video, vOpt); nav.selectedItemId = R.id.t_video })
         for (row in items.chunked(4)) {
             val r = ui.hbox().apply { layoutParams = ui.lp(bottom = 8) }
-            for ((label, icon, act) in row) {
+            for ((label, icon, act) in row + List(4 - row.size) { Triple("", 0) {} }) {
+                if (icon == 0) { r.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = ui.dp(2); marginEnd = ui.dp(2) }); continue }
                 val cell = ui.vbox().apply { gravity = Gravity.CENTER_HORIZONTAL; setOnClickListener { act() }; background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_row); setPadding(0, ui.dp(8), 0, ui.dp(8)) }
                 cell.addView(ImageView(this).apply { setImageResource(icon); setColorFilter(ui.col(R.color.accent)); background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_icon); setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10)); layoutParams = LinearLayout.LayoutParams(ui.dp(46), ui.dp(46)) })
-                cell.addView(ui.text(label, 11.5f, R.color.text).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, ui.dp(5), 0, 0) })
+                cell.addView(ui.text(label, 11.5f, R.color.text).apply { gravity = Gravity.CENTER; maxLines = 2; setPadding(ui.dp(2), ui.dp(5), ui.dp(2), 0) })
                 r.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(2); marginEnd = ui.dp(2) })
             }
             tools.addView(r)
@@ -245,6 +248,57 @@ class MainActivity : AppCompatActivity() {
             box.addView(row)
         }
         return sv
+    }
+    // ---------------- compression (home buttons "Сжать …") ----------------
+    private val compLevel = HashMap<Category, Int>()   // 0 слабо, 1 средне, 2 сильно
+    private val compNames = listOf("Слабо", "Средне", "Сильно")
+    private fun startCompress(c: Category) {
+        mode[c] = "compress"; if (c == Category.Video) vTarget = null
+        applyCompress(c, compLevel[c] ?: 1)
+        nav.selectedItemId = when (c) { Category.Video -> R.id.t_video; Category.Audio -> R.id.t_audio; else -> R.id.t_image }
+        show(page, true)
+    }
+    private fun applyCompress(c: Category, lv: Int) {
+        compLevel[c] = lv
+        when (c) {
+            Category.Video -> { vOpt = VideoOpt(format = "mp4", codec = if (lv == 0) "h264" else "hevc", quality = listOf(68, 60, 48)[lv], speed = "medium",
+                height = listOf(0, 0, 720)[lv], audio = "aac", audioBitrate = listOf(160, 128, 96)[lv], trimStart = vOpt.trimStart, trimEnd = vOpt.trimEnd); Store.saveOpt(c, vOpt) }
+            Category.Audio -> { aOpt = AudioOpt(format = if (aOpt.format in setOf("mp3", "m4a", "aac", "ogg", "opus")) aOpt.format else "mp3", bitrate = listOf(192, 128, 96)[lv], copyIfPossible = false, trimStart = aOpt.trimStart, trimEnd = aOpt.trimEnd); Store.saveOpt(c, aOpt) }
+            Category.Image -> { iOpt = ImageOpt(format = if (iOpt.format in setOf("jpg", "webp", "avif", "heic")) iOpt.format else "jpg", quality = listOf(85, 72, 60)[lv], maxSide = listOf(0, 2560, 1600)[lv], strip = true); Store.saveOpt(c, iOpt) }
+            else -> {}
+        }
+    }
+    private fun compressCard(c: Category): View {
+        val lv = compLevel[c] ?: 1
+        val card = ui.card(ui.hbox().apply {
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_compress); setColorFilter(ui.col(R.color.accent)); layoutParams = LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)) })
+            addView(ui.section("  Сжатие").apply { setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_close); setColorFilter(ui.col(R.color.muted)); setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6)); setOnClickListener { mode.remove(c); show(page, true) } })
+        })
+        card.addView(View(this), LinearLayout.LayoutParams(1, ui.dp(8)))
+        card.addView(ui.buttons(*compNames.mapIndexed { i, n -> ui.button(n, accent = i == lv) { applyCompress(c, i); show(page, true) } }.toTypedArray()))
+        card.addView(ui.note(when (c) {
+            Category.Video -> listOf("H.264, почти без потери качества", "H.265 — файл в 2–3 раза меньше, качество почти то же", "H.265 + 720p — очень маленький файл")[lv]
+            Category.Audio -> listOf("192 кбит/с — на слух как оригинал", "128 кбит/с — хорошо для музыки", "96 кбит/с — самый маленький файл")[lv] + " · ${aOpt.format.uppercase()}"
+            else -> listOf("Качество 85%, размер картинки прежний", "Качество 72%, не больше 2560 пикс.", "Качество 60%, не больше 1600 пикс.")[lv] + " · ${iOpt.format.uppercase()}, без EXIF и геотегов"
+        }))
+        val est = ui.text("", 15f, R.color.cyan, true).apply { setPadding(0, ui.dp(8), 0, 0) }
+        card.addView(est)
+        val l = files[c]!!; val inSize = l.sumOf { it.size }
+        if (l.isEmpty()) est.text = "Добавьте файл — покажу, каким он станет"
+        else if (c == Category.Image) {
+            val f = curFile(c)!!; est.text = "Считаю размер…"; val o = iOpt.copy()
+            bg.execute {
+                val r = try { val dir = File(cacheDir, "est").apply { deleteRecursively(); mkdirs() }; val inp = Engine.imageInput(this, f, dir)
+                    val out = File(dir, "e." + (Ff.imageFormats[o.format]?.ext ?: "jpg"))
+                    if (o.format == "heic") null else { Engine.ff(Job(JobKind.Convert, c, listOf(f), o), Ff.imageArgs(o, inp, out, null), 0.0); out.length() } } catch (e: Exception) { null }
+                h.post { if (r != null && r > 0) est.text = "${Fmt.size(f.size)} → примерно ${Fmt.size(r)}  (−${maxOf(0, 100 - r * 100 / maxOf(1, f.size))}%)" + (if (l.size > 1) " для «${f.name.take(18)}»" else "") else est.text = "Размер будет виден после сжатия" }
+            }
+        } else {
+            var e = 0L; for (f in l) media[f.uri]?.let { e += if (c == Category.Video) Ff.estimate(vOpt, it) else Ff.estimateAudio(aOpt, it) }
+            est.text = if (e > 0) "${Fmt.size(inSize)} → примерно ${Fmt.size(e)}  (−${maxOf(0, 100 - e * 100 / maxOf(1, inSize))}%)" else "Считаю размер…"
+        }
+        return card
     }
     private fun setOptQuiet(c: Category, o: Any) { val x = Store.fromJson(Store.toJson(o), opt(c).javaClass); when (c) { Category.Video -> vOpt = x as VideoOpt; Category.Audio -> aOpt = x as AudioOpt; Category.Image -> iOpt = x as ImageOpt; Category.Document -> dOpt = x as DocOpt }; Store.saveOpt(c, x) }
 
@@ -427,6 +481,7 @@ class MainActivity : AppCompatActivity() {
             box.addView(strip)
             if (c == Category.Video || c == Category.Audio) waveCard(c, f)?.let { box.addView(it) }
         }
+        if (mode[c] == "compress") box.addView(compressCard(c))
         box.addView(formatCard(c))
         // settings (collapsed by default — the format buttons cover the usual case)
         box.addView(ui.row("⚙  Качество, размер и другие настройки", if (showSettings) "скрыть" else "показать") { showSettings = !showSettings; show(page, true) })
@@ -441,7 +496,7 @@ class MainActivity : AppCompatActivity() {
         // bottom bar
         val bar = ui.vbox(12).apply { setBackgroundColor(ui.col(R.color.panel)) }
         bottomInfo = ui.text(estimate(c), 12.5f, R.color.cyan); bar.addView(bottomInfo)
-        val label = when { mode[c] == "merge" -> "Объединить (${list.size}) в ${target(c)}"; list.size > 1 -> "Конвертировать ${list.size} в ${target(c)}"; else -> "Конвертировать в ${target(c)}" }
+        val label = when { mode[c] == "compress" -> if (list.size > 1) "Сжать ${list.size} файла" else "Сжать"; mode[c] == "merge" -> "Объединить (${list.size}) в ${target(c)}"; list.size > 1 -> "Конвертировать ${list.size} в ${target(c)}"; else -> "Конвертировать в ${target(c)}" }
         bar.addView(ui.hbox().apply {
             setPadding(0, ui.dp(8), 0, 0)
             addView(ui.button("Ещё…") { more(c) }, LinearLayout.LayoutParams(ui.dp(84), ui.dp(56)))
@@ -876,5 +931,6 @@ class MainActivity : AppCompatActivity() {
     fun tourShow(p: String) = when (p) { "home" -> nav.selectedItemId = R.id.t_home; "video" -> nav.selectedItemId = R.id.t_video; "audio" -> nav.selectedItemId = R.id.t_audio; "image" -> nav.selectedItemId = R.id.t_image; "queue" -> nav.selectedItemId = R.id.t_queue; else -> show(p) }
     fun tourAdd(uris: List<Uri>) = addUris(uris, null)
     fun tourView() { JobQueue.jobs.lastOrNull { it.status == JobStatus.Done && it.outputs.isNotEmpty() }?.let { viewResult(it.outputs[0], it.outputNames[0], it.inSize) } }
+    fun tourCompress(c: Category) { startCompress(c); scroll?.post { scroll?.scrollTo(0, ui.dp(if (c == Category.Image) 330 else 300)) } }
     fun tourScroll(y: Int) { scroll?.scrollTo(0, ui.dp(y)) }
 }

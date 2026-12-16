@@ -71,6 +71,8 @@ class FormatsTest {
         job(JobKind.Convert, Category.Image, listOf(png), ImageOpt(format = "jpg", width = 400, rotate = 90, flipV = true, gray = true, dpi = 300, strip = true, quality = 80), "Функции: размер, поворот, серый, 300 DPI")
         job(JobKind.Convert, Category.Image, listOf(png2), ImageOpt(format = "png", background = "transparent", backgroundFuzz = 10), "Удалить фон")
         job(JobKind.Convert, Category.Image, listOf(png), ImageOpt(format = "jpg", scalePercent = 50, background = "color", backgroundColor = "#FF0000"), "Масштаб 50%, цвет фона")
+        job(JobKind.Convert, Category.Image, listOf(png), ImageOpt(format = "jpg", quality = 60, maxSide = 400, strip = true), "Сжать фото (сильно, до 400 пикс.)")
+        job(JobKind.Convert, Category.Audio, listOf(wav), AudioOpt(format = "mp3", bitrate = 96, copyIfPossible = false), "Сжать музыку (96 кбит/с)")
         job(JobKind.ImagesToGif, Category.Image, listOf(png, png2), ImageOpt(format = "gif", gifDelay = 300), "GIF из 2 изображений")
         for (p in Profiles.builtIn.filter { it.cat == Category.Image }) job(JobKind.Convert, Category.Image, listOf(png), p.opt, "Профиль: ${p.name}")
 
@@ -102,6 +104,8 @@ class FormatsTest {
         sc.onActivity { it.tourAdd(listOf(Uri.fromFile(aud))) }; Thread.sleep(2500); snap("2-audio")
         sc.onActivity { it.tourScroll(300) }; snap("2b-audio-wave")
         sc.onActivity { it.tourAdd(listOf(Uri.fromFile(png))) }; snap("3-image")
+        sc.onActivity { it.tourCompress(Category.Image) }; Thread.sleep(2500); snap("3b-compress-photo")
+        sc.onActivity { it.tourCompress(Category.Audio) }; Thread.sleep(1500); snap("3c-compress-music")
         sc.onActivity { it.tourShow("doc") }; snap("4-docs")
         sc.onActivity { it.convert(Category.Image) }; Thread.sleep(3000); snap("5-queue")
         sc.onActivity { it.tourView() }; Thread.sleep(1500); snap("5b-viewer")
