@@ -69,6 +69,11 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         ui = Ui(this); content = findViewById(R.id.content); nav = findViewById(R.id.nav)
+        // Android 15 draws apps under the status bar: keep the header below the clock/icons (bottom is handled by the nav bar)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
+            val b = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(b.left, b.top, b.right, 0); insets
+        }
         nav.setOnItemSelectedListener { show(when (it.itemId) { R.id.t_home -> "home"; R.id.t_audio -> "audio"; R.id.t_image -> "image"; R.id.t_queue -> "queue"; else -> "video" }); true }
         findViewById<View>(R.id.menu).setOnClickListener { v ->
             PopupMenu(this, v).apply {
