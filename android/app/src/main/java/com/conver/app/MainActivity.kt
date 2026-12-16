@@ -82,7 +82,15 @@ class MainActivity : AppCompatActivity() {
             }.show()
         }
         JobQueue.listeners += ql
-        JobQueue.onFinished = { j -> if (JobQueue.active == 0) toast(if (JobQueue.jobs.none { it.status == JobStatus.Failed }) "✓ Готово. Файлы в «Загрузки/CONVER»" else "Готово, есть ошибки — см. «Очередь»") }
+        JobQueue.onFinished = { j ->
+            if (JobQueue.active == 0) {
+                val ok = JobQueue.jobs.none { it.status == JobStatus.Failed }
+                val sb = com.google.android.material.snackbar.Snackbar.make(findViewById(R.id.content), if (ok) "✓ Готово. Файлы в «Загрузки/CONVER»" else "Готово, есть ошибки — см. «Очередь»", com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                val last = JobQueue.jobs.lastOrNull { it.status == JobStatus.Done && it.outputs.isNotEmpty() }
+                if (last != null) sb.setAction("Посмотреть") { viewResult(last.outputs[0], last.outputNames[0], last.inSize) }.setActionTextColor(ui.col(R.color.cyan))
+                sb.setAnchorView(nav).show()
+            }
+        }
         handleIntent(intent)
         if (page == "video" && !handledFiles) show("home")
         h.post(object : Runnable { override fun run() { if (page == "queue") refreshQueue(); h.postDelayed(this, 500) } })
@@ -225,15 +233,15 @@ class MainActivity : AppCompatActivity() {
         for (r in done.take(30)) for ((i, u) in r.outputs.withIndex().take(5)) {
             val name = r.names.getOrNull(i) ?: r.title; val ext = name.substringAfterLast('.', "")
             val row = ui.hbox().apply { background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_row); setPadding(ui.dp(8), ui.dp(8), ui.dp(2), ui.dp(8)); layoutParams = ui.lp(bottom = 6) }
-            row.addView(ImageView(this).apply { setImageResource(R.drawable.ic_play); background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_play); setPadding(ui.dp(9), ui.dp(9), ui.dp(9), ui.dp(9)); layoutParams = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)); setOnClickListener { open(Uri.parse(u), Saver.mime(ext)) } })
+            row.addView(ImageView(this).apply { setImageResource(R.drawable.ic_play); background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_play); setPadding(ui.dp(9), ui.dp(9), ui.dp(9), ui.dp(9)); layoutParams = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)); setOnClickListener { viewResult(Uri.parse(u), name, r.sizeIn) } })
             val col = ui.vbox().apply { setPadding(ui.dp(10), 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
             col.addView(ui.text(name, 14f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE })
             col.addView(ui.text(r.info.substringBefore(" · ") + " · " + Fmt.size(r.sizeOut), 12f, R.color.muted))
             row.addView(col)
             row.addView(ImageView(this).apply { setImageResource(R.drawable.ic_more); setColorFilter(ui.col(R.color.muted)); setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10)); setOnClickListener { v ->
-                PopupMenu(this@MainActivity, v).apply { menu.add("Открыть"); menu.add("Поделиться"); menu.add("Убрать из списка")
-                    setOnMenuItemClickListener { when (it.title) { "Открыть" -> open(Uri.parse(u), Saver.mime(ext)); "Поделиться" -> share(listOf(Uri.parse(u)), listOf(name)); else -> { Store.deleteHistory(r.id); show("home") } }; true } }.show() } })
-            row.setOnClickListener { open(Uri.parse(u), Saver.mime(ext)) }
+                PopupMenu(this@MainActivity, v).apply { menu.add("Посмотреть"); menu.add("Открыть"); menu.add("Поделиться"); menu.add("Убрать из списка")
+                    setOnMenuItemClickListener { when (it.title) { "Посмотреть" -> viewResult(Uri.parse(u), name, r.sizeIn); "Открыть" -> open(Uri.parse(u), Saver.mime(ext)); "Поделиться" -> share(listOf(Uri.parse(u)), listOf(name)); else -> { Store.deleteHistory(r.id); show("home") } }; true } }.show() } })
+            row.setOnClickListener { viewResult(Uri.parse(u), name, r.sizeIn) }
             box.addView(row)
         }
         return sv
@@ -779,7 +787,8 @@ class MainActivity : AppCompatActivity() {
                 card.addView(ui.text(j.route + (j.note?.let { " · $it" } ?: ""), 12f, R.color.cyan).apply { tag = "route" })
                 card.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { tag = "p"; max = 1000; progressDrawable = ContextCompat.getDrawable(this@MainActivity, R.drawable.progress_grad); layoutParams = ui.lp(h = ui.dp(6), top = 6) })
                 card.addView(ui.text("", 12f, R.color.muted).apply { tag = "s" })
-                card.setOnClickListener { jobMenu(j) }
+                card.setOnClickListener { if (j.status == JobStatus.Done && j.outputs.size == 1) viewResult(j.outputs[0], j.outputNames[0], j.inSize) else jobMenu(j) }
+                card.setOnLongClickListener { jobMenu(j); true }
                 box.addView(card)
             }
         }
@@ -796,7 +805,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun jobMenu(j: Job) {
         val items = mutableListOf<Pair<String, () -> Unit>>()
-        if (j.outputs.isNotEmpty()) { items += "Открыть" to { open(j.outputs[0], Saver.mime(j.outputNames[0].substringAfterLast('.'))) }; items += "Поделиться" to { share(j.outputs, j.outputNames) } }
+        if (j.outputs.isNotEmpty()) { j.outputs.forEachIndexed { i, u -> if (i < 6) items += "👁 Посмотреть" + (if (j.outputs.size > 1) " ${i + 1}" else "") to { viewResult(u, j.outputNames[i], j.inSize) } }; items += "Открыть в другом приложении" to { open(j.outputs[0], Saver.mime(j.outputNames[0].substringAfterLast('.'))) }; items += "Поделиться" to { share(j.outputs, j.outputNames) } }
         if (j.status == JobStatus.Failed || j.status == JobStatus.Canceled) items += "Повторить" to { JobQueue.retry(this, j) }
         if (j.status == JobStatus.Waiting || j.status == JobStatus.Running) items += "Отменить" to { JobQueue.cancel(j) }
         if (j.error != null) items += "Скопировать ошибку" to { copy(j.title + ": " + j.error) }
@@ -815,7 +824,7 @@ class MainActivity : AppCompatActivity() {
             val card = ui.card(ui.text((if (r.status == "Done") "✓ " else if (r.status == "Failed") "✗ " else "— ") + r.title, 14f), ui.text(r.info, 12f, R.color.muted))
             card.setOnClickListener {
                 val items = mutableListOf<Pair<String, () -> Unit>>()
-                if (r.outputs.isNotEmpty()) { items += "Открыть" to { open(Uri.parse(r.outputs[0]), Saver.mime(r.names.firstOrNull()?.substringAfterLast('.') ?: "")) }; items += "Поделиться" to { share(r.outputs.map { Uri.parse(it) }, r.names) } }
+                if (r.outputs.isNotEmpty()) { items += "Посмотреть" to { viewResult(Uri.parse(r.outputs[0]), r.names.firstOrNull() ?: r.title, r.sizeIn) }; items += "Открыть" to { open(Uri.parse(r.outputs[0]), Saver.mime(r.names.firstOrNull()?.substringAfterLast('.') ?: "")) }; items += "Поделиться" to { share(r.outputs.map { Uri.parse(it) }, r.names) } }
                 items += "Удалить запись" to { Store.deleteHistory(r.id); show("history") }
                 ui.dialog().setTitle(r.title).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
             }
@@ -851,6 +860,10 @@ class MainActivity : AppCompatActivity() {
         val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
         ui.dialog().setTitle("CONVER $v").setIcon(R.drawable.logo).setMessage("Универсальный конвертер видео, аудио, фото и PDF.\nДвижок FFmpeg (FFmpegKit, GPL v3).\n\nWord, Excel, PowerPoint и электронные книги — в CONVER для Windows.").setPositiveButton("OK", null).show()
     }
+    fun viewResult(u: Uri, name: String, orig: Long = 0) {
+        media0?.pause()
+        Viewer(this, ui, { share(listOf(u), listOf(name)) }, { open(u, Saver.mime(name.substringAfterLast('.'))) }).show(u, name, orig)
+    }
     private fun copy(s: String) { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("CONVER", s)); toast("Скопировано") }
     private fun open(u: Uri, mime: String?) { try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, mime ?: "*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } catch (e: Exception) { toast("Нет приложения, чтобы открыть этот файл") } }
     private fun share(uris: List<Uri>, names: List<String>) {
@@ -862,5 +875,6 @@ class MainActivity : AppCompatActivity() {
     /** used by the UI smoke test */
     fun tourShow(p: String) = when (p) { "home" -> nav.selectedItemId = R.id.t_home; "video" -> nav.selectedItemId = R.id.t_video; "audio" -> nav.selectedItemId = R.id.t_audio; "image" -> nav.selectedItemId = R.id.t_image; "queue" -> nav.selectedItemId = R.id.t_queue; else -> show(p) }
     fun tourAdd(uris: List<Uri>) = addUris(uris, null)
+    fun tourView() { JobQueue.jobs.lastOrNull { it.status == JobStatus.Done && it.outputs.isNotEmpty() }?.let { viewResult(it.outputs[0], it.outputNames[0], it.inSize) } }
     fun tourScroll(y: Int) { scroll?.scrollTo(0, ui.dp(y)) }
 }

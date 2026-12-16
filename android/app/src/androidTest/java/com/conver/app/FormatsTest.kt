@@ -104,6 +104,8 @@ class FormatsTest {
         sc.onActivity { it.tourAdd(listOf(Uri.fromFile(png))) }; snap("3-image")
         sc.onActivity { it.tourShow("doc") }; snap("4-docs")
         sc.onActivity { it.convert(Category.Image) }; Thread.sleep(3000); snap("5-queue")
+        sc.onActivity { it.tourView() }; Thread.sleep(1500); snap("5b-viewer")
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(500)
         sc.onActivity { it.tourShow("home") }; snap("6-home-files")
         sc.onActivity { it.tourShow("settings") }; snap("7-settings")
         sc.close()
