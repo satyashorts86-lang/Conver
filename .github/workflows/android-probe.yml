@@ -1,0 +1,17 @@
+name: Android probe (ffmpeg-kit)
+on:
+  push:
+    paths: ['.github/workflows/android-probe.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for v in 2.3.0 3.0.0; do
+            echo "=== $v"; curl -sSL -o k.aar https://repo1.maven.org/maven2/com/antonkarpenko/ffmpeg-kit-full-gpl/$v/ffmpeg-kit-full-gpl-$v.aar
+            curl -sSL https://repo1.maven.org/maven2/com/antonkarpenko/ffmpeg-kit-full-gpl/$v/ffmpeg-kit-full-gpl-$v.pom | grep -E "artifactId|version|minSdk" | head -12
+            rm -rf x && mkdir x && cd x && unzip -q ../k.aar && unzip -l classes.jar | grep -E "FFmpegKit.class|FFprobeKit.class|FFmpegKitConfig.class|Statistics.class" ; grep -o 'minSdkVersion="[0-9]*"' AndroidManifest.xml; ls jni/arm64-v8a | head -30
+            strings jni/arm64-v8a/libavcodec.so | grep -oE "^(libx264|libx265|libvpx|libaom|libsvtav1|libmp3lame|libopus|libvorbis|libtheora|libwebp|libopenjpeg|libopencore_amrnb|libxvid|libkvazaar|librav1e|dav1d|jpeg2000|libdav1d)$" | sort -u | tr '\n' ' '; echo
+            strings jni/arm64-v8a/libavcodec.so | grep -E "^--enable" | head -3 | cut -c1-1500
+            cd ..
+          done
