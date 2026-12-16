@@ -40,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var nav: BottomNavigationView
     private val h = Handler(Looper.getMainLooper())
     private var page = "video"
+    private var handledFiles = false
     private val files = mapOf(Category.Video to mutableListOf<InFile>(), Category.Audio to mutableListOf(), Category.Image to mutableListOf(), Category.Document to mutableListOf())
     private val custom = HashMap<Uri, Any>()   // per-file own settings
     private val infos = HashMap<Uri, String>()
@@ -49,6 +50,12 @@ class MainActivity : AppCompatActivity() {
     private var iOpt = Store.opt(Category.Image, ImageOpt::class.java, ImageOpt())
     private var dOpt = Store.opt(Category.Document, DocOpt::class.java, DocOpt())
     private var extractFormat = "mp3"
+    private var vTarget: String? = null              // video page: audio format to extract instead of a video format
+    private val mode = HashMap<Category, String>()    // "merge" from the home tools
+    private val cur = HashMap<Category, Int>()        // file shown in the editor
+    private var showSettings = false
+    private var media0: MediaCtl? = null; private var mediaView: View? = null
+    private var waveView: WaveView? = null; private var seekBar: android.widget.SeekBar? = null; private var timeText: TextView? = null; private var playBtn: ImageView? = null
     private val bg = java.util.concurrent.Executors.newFixedThreadPool(2)
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l -> if (!l.isNullOrEmpty()) addUris(l, cat()) }
@@ -62,7 +69,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         ui = Ui(this); content = findViewById(R.id.content); nav = findViewById(R.id.nav)
-        nav.setOnItemSelectedListener { show(when (it.itemId) { R.id.t_audio -> "audio"; R.id.t_image -> "image"; R.id.t_doc -> "doc"; R.id.t_queue -> "queue"; else -> "video" }); true }
+        nav.setOnItemSelectedListener { show(when (it.itemId) { R.id.t_home -> "home"; R.id.t_audio -> "audio"; R.id.t_image -> "image"; R.id.t_queue -> "queue"; else -> "video" }); true }
         findViewById<View>(R.id.menu).setOnClickListener { v ->
             PopupMenu(this, v).apply {
                 menu.add(0, 1, 0, "История"); menu.add(0, 2, 0, "Настройки"); menu.add(0, 3, 0, "Отчёт об ошибке"); menu.add(0, 4, 0, "О программе")
@@ -72,11 +79,13 @@ class MainActivity : AppCompatActivity() {
         JobQueue.listeners += ql
         JobQueue.onFinished = { j -> if (JobQueue.active == 0) toast(if (JobQueue.jobs.none { it.status == JobStatus.Failed }) "✓ Готово. Файлы в «Загрузки/CONVER»" else "Готово, есть ошибки — см. «Очередь»") }
         handleIntent(intent)
-        if (page == "video") show("video")
+        if (page == "video" && !handledFiles) show("home")
         h.post(object : Runnable { override fun run() { if (page == "queue") refreshQueue(); h.postDelayed(this, 500) } })
+        h.post(object : Runnable { override fun run() { tickMedia(); h.postDelayed(this, 120) } })
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
-    override fun onDestroy() { JobQueue.listeners -= ql; super.onDestroy() }
+    override fun onDestroy() { JobQueue.listeners -= ql; releaseMedia(); super.onDestroy() }
+    override fun onPause() { media0?.pause(); super.onPause() }
 
     private fun handleIntent(i: Intent?) {
         i ?: return
@@ -87,7 +96,7 @@ class MainActivity : AppCompatActivity() {
             Intent.ACTION_SEND_MULTIPLE -> (if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") i.getParcelableArrayListExtra(Intent.EXTRA_STREAM))?.let { uris += it }
             Intent.ACTION_VIEW -> i.data?.let { uris += it }
         }
-        if (uris.isNotEmpty()) addUris(uris, null)
+        if (uris.isNotEmpty()) { handledFiles = true; addUris(uris, null) }
     }
 
     private fun cat(): Category = when (page) { "audio" -> Category.Audio; "image" -> Category.Image; "doc" -> Category.Document; else -> Category.Video }
@@ -113,7 +122,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (skipped > 0) toast("Пропущено $skipped: формат не распознан или не подходит для этого раздела")
         val best = added.maxByOrNull { it.value }?.key
-        if (target == null && best != null) nav.selectedItemId = when (best) { Category.Audio -> R.id.t_audio; Category.Image -> R.id.t_image; Category.Document -> R.id.t_doc; else -> R.id.t_video }
+        if (target == null && best != null) { if (best == Category.Document) show("doc") else nav.selectedItemId = when (best) { Category.Audio -> R.id.t_audio; Category.Image -> R.id.t_image; else -> R.id.t_video } }
         else show(page)
     }
     private fun addTree(tree: Uri) {
@@ -148,18 +157,223 @@ class MainActivity : AppCompatActivity() {
     private var scroll: ScrollView? = null
     fun show(p: String, keepScroll: Boolean = false) {
         val y = if (keepScroll) scroll?.scrollY ?: 0 else 0
+        val old = page
+        if (p != old) releaseMedia()
         page = p
         content.removeAllViews()
         val title = findViewById<TextView>(R.id.title); val sub = findViewById<TextView>(R.id.subtitle)
         when (p) {
+            "home" -> { title.text = "CONVER"; sub.text = "конвертер видео, аудио и фото"; content.addView(homePage()) }
             "queue" -> { title.text = "Очередь"; sub.text = "массовая конвертация"; content.addView(queuePage()) }
             "history" -> { title.text = "История"; sub.text = "все конвертации"; content.addView(historyPage()) }
             "settings" -> { title.text = "Настройки"; sub.text = "CONVER"; content.addView(settingsPage()) }
             else -> { val c = cat(); title.text = c.title; sub.text = when (c) { Category.Video -> "FFmpeg · 22 формата, 12 кодеков"; Category.Audio -> "FFmpeg · 16 форматов"; Category.Image -> "FFmpeg + Android · 11 форматов"; Category.Document -> "PDF ↔ изображения, TXT → PDF" }; content.addView(categoryPage(c)) }
         }
         if (keepScroll) scroll?.post { scroll?.scrollTo(0, y) }
-        content.alpha = 0f; content.animate().alpha(1f).setDuration(180).start()
+        if (!keepScroll) { content.alpha = 0f; content.animate().alpha(1f).setDuration(180).start() }
     }
+
+    // ---------------- home ----------------
+    private fun homePage(): View {
+        val sv = ScrollView(this); scroll = sv; val box = ui.vbox(14); sv.addView(box)
+        // tools
+        val tools = ui.card(ui.section("Инструменты"))
+        val items = listOf(
+            Triple("Видео", R.drawable.ic_video) { nav.selectedItemId = R.id.t_video },
+            Triple("Аудио", R.drawable.ic_audio) { nav.selectedItemId = R.id.t_audio },
+            Triple("Фото", R.drawable.ic_image) { nav.selectedItemId = R.id.t_image },
+            Triple("PDF", R.drawable.ic_doc) { show("doc") },
+            Triple("Объединить", R.drawable.ic_merge) { mode[Category.Audio] = "merge"; nav.selectedItemId = R.id.t_audio; toast("Добавьте 2 и больше аудио — они склеятся в один файл") },
+            Triple("Сжать видео", R.drawable.ic_compress) { setOptQuiet(Category.Video, Profiles.builtIn.first { it.name.startsWith("Сжать") }.opt); vTarget = null; nav.selectedItemId = R.id.t_video; toast("Профиль «Сжать (H.265)» — файл станет в 2–3 раза меньше") },
+            Triple("Громкость", R.drawable.ic_volume) { aOpt.normalize = true; Store.saveOpt(Category.Audio, aOpt); nav.selectedItemId = R.id.t_audio; toast("Выравнивание громкости включено") },
+            Triple("Видео → GIF", R.drawable.ic_gif) { vOpt.format = "gif"; vTarget = null; Store.saveOpt(Category.Video, vOpt); nav.selectedItemId = R.id.t_video })
+        for (row in items.chunked(4)) {
+            val r = ui.hbox().apply { layoutParams = ui.lp(bottom = 8) }
+            for ((label, icon, act) in row) {
+                val cell = ui.vbox().apply { gravity = Gravity.CENTER_HORIZONTAL; setOnClickListener { act() }; background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_row); setPadding(0, ui.dp(8), 0, ui.dp(8)) }
+                cell.addView(ImageView(this).apply { setImageResource(icon); setColorFilter(ui.col(R.color.accent)); background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_icon); setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10)); layoutParams = LinearLayout.LayoutParams(ui.dp(46), ui.dp(46)) })
+                cell.addView(ui.text(label, 11.5f, R.color.text).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, ui.dp(5), 0, 0) })
+                r.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(2); marginEnd = ui.dp(2) })
+            }
+            tools.addView(r)
+        }
+        box.addView(tools)
+        // two big tiles
+        fun tile(t: String, icon: Int, act: () -> Unit) = ui.vbox(14).apply {
+            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_tile); gravity = Gravity.CENTER; setOnClickListener { act() }
+            addView(ImageView(this@MainActivity).apply { setImageResource(icon); setColorFilter(0xFFFFFFFF.toInt()); layoutParams = LinearLayout.LayoutParams(ui.dp(34), ui.dp(34)) })
+            addView(ui.text(t, 15f, bold = true).apply { setTextColor(0xFFFFFFFF.toInt()); gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, 0) })
+        }
+        box.addView(ui.hbox().apply {
+            layoutParams = ui.lp(bottom = 12)
+            addView(tile("Видео → Аудио", R.drawable.ic_swap) { vTarget = "mp3"; mode.remove(Category.Video); nav.selectedItemId = R.id.t_video }, LinearLayout.LayoutParams(0, ui.dp(110), 1f))
+            addView(tile("Обрезка аудио", R.drawable.ic_cut) { mode.remove(Category.Audio); nav.selectedItemId = R.id.t_audio; toast("Добавьте аудио и потяните голубые края на волне") }, LinearLayout.LayoutParams(0, ui.dp(110), 1f).apply { marginStart = ui.dp(10) })
+        })
+        // exported files
+        val done = Store.history().filter { it.status == "Done" && it.outputs.isNotEmpty() }
+        box.addView(ui.hbox().apply {
+            setPadding(ui.dp(2), 0, 0, ui.dp(6))
+            addView(ui.section("Готовые файлы").apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            if (done.isNotEmpty()) addView(ui.text("Все →", 13f, R.color.accent).apply { setPadding(ui.dp(10), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { show("history") } })
+        })
+        if (done.isEmpty()) box.addView(ui.note("Здесь появятся файлы, которые вы сконвертируете."))
+        for (r in done.take(30)) for ((i, u) in r.outputs.withIndex().take(5)) {
+            val name = r.names.getOrNull(i) ?: r.title; val ext = name.substringAfterLast('.', "")
+            val row = ui.hbox().apply { background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_row); setPadding(ui.dp(8), ui.dp(8), ui.dp(2), ui.dp(8)); layoutParams = ui.lp(bottom = 6) }
+            row.addView(ImageView(this).apply { setImageResource(R.drawable.ic_play); background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_play); setPadding(ui.dp(9), ui.dp(9), ui.dp(9), ui.dp(9)); layoutParams = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)); setOnClickListener { open(Uri.parse(u), Saver.mime(ext)) } })
+            val col = ui.vbox().apply { setPadding(ui.dp(10), 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+            col.addView(ui.text(name, 14f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE })
+            col.addView(ui.text(r.info.substringBefore(" · ") + " · " + Fmt.size(r.sizeOut), 12f, R.color.muted))
+            row.addView(col)
+            row.addView(ImageView(this).apply { setImageResource(R.drawable.ic_more); setColorFilter(ui.col(R.color.muted)); setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10)); setOnClickListener { v ->
+                PopupMenu(this@MainActivity, v).apply { menu.add("Открыть"); menu.add("Поделиться"); menu.add("Убрать из списка")
+                    setOnMenuItemClickListener { when (it.title) { "Открыть" -> open(Uri.parse(u), Saver.mime(ext)); "Поделиться" -> share(listOf(Uri.parse(u)), listOf(name)); else -> { Store.deleteHistory(r.id); show("home") } }; true } }.show() } })
+            row.setOnClickListener { open(Uri.parse(u), Saver.mime(ext)) }
+            box.addView(row)
+        }
+        return sv
+    }
+    private fun setOptQuiet(c: Category, o: Any) { val x = Store.fromJson(Store.toJson(o), opt(c).javaClass); when (c) { Category.Video -> vOpt = x as VideoOpt; Category.Audio -> aOpt = x as AudioOpt; Category.Image -> iOpt = x as ImageOpt; Category.Document -> dOpt = x as DocOpt }; Store.saveOpt(c, x) }
+
+    // ---------------- editor ----------------
+    private fun releaseMedia() { media0?.release(); media0 = null; mediaView = null; waveView = null; seekBar = null; timeText = null; playBtn = null }
+    private fun curFile(c: Category): InFile? { val l = files[c]!!; if (l.isEmpty()) return null; val i = (cur[c] ?: 0).coerceIn(0, l.size - 1); cur[c] = i; return l[i] }
+    private fun trimOf(c: Category) = if (c == Category.Video) vOpt.trimStart to vOpt.trimEnd else aOpt.trimStart to aOpt.trimEnd
+    private fun setTrim(c: Category, s: Double, e: Double) { if (c == Category.Video) { vOpt.trimStart = s; vOpt.trimEnd = e } else { aOpt.trimStart = s; aOpt.trimEnd = e }; Store.saveOpt(c, opt(c)) }
+
+    private fun tickMedia() {
+        val m = media0 ?: return; val c = cat(); val dur = m.dur
+        if (m.ready && dur > 0) {
+            val pos = m.pos; m.lastPos = pos
+            val (ts, te) = trimOf(c)
+            if (m.playing && te > 0 && pos >= te * 1000) { m.pause(); m.seek((ts * 1000).toInt()) }
+            seekBar?.apply { max = dur; if (!isPressed) progress = pos }
+            timeText?.text = Fmt.time(pos / 1000.0) + " / " + Fmt.time(dur / 1000.0)
+            waveView?.playhead = pos / 1000.0
+        }
+        playBtn?.setImageResource(if (m.playing) R.drawable.ic_pause else R.drawable.ic_play)
+    }
+
+    private fun mediaCard(c: Category, f: InFile): View {
+        val card = ui.vbox(0).apply { background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_card); layoutParams = ui.lp(bottom = 10); clipToOutline = true }
+        val playable = c == Category.Video || c == Category.Audio
+        if (playable) {
+            // reuse the running player when the page is only being refreshed
+            val reuse = media0?.takeIf { it.uri == f.uri } != null && mediaView != null
+            val stage: View = if (reuse) mediaView!!.also { (it.parent as? ViewGroup)?.removeView(it) } else {
+                releaseMedia()
+                val fl = FrameLayout(this).apply { background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_media) }
+                if (c == Category.Video) {
+                    val vv = android.widget.VideoView(this); fl.addView(vv, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+                    media0 = MediaCtl(this, f.uri, vv)
+                } else {
+                    fl.addView(ImageView(this).apply { setImageResource(R.drawable.ic_music); setColorFilter(ui.col(R.color.accent)); alpha = .35f }, FrameLayout.LayoutParams(ui.dp(90), ui.dp(90), Gravity.CENTER))
+                    media0 = MediaCtl(this, f.uri, null)
+                }
+                val big = ImageView(this).apply { setImageResource(R.drawable.ic_play); background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_play); setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16)); tag = "big" }
+                fl.addView(big, FrameLayout.LayoutParams(ui.dp(62), ui.dp(62), Gravity.CENTER))
+                fl.setOnClickListener { val m = media0 ?: return@setOnClickListener; if (m.playing) m.pause() else { val (ts, te) = trimOf(c); if (m.pos < ts * 1000 || (te > 0 && m.pos >= te * 1000 - 200)) m.seek((ts * 1000).toInt()); m.play() }; big.visibility = if (m.playing) View.GONE else View.VISIBLE }
+                mediaView = fl; fl
+            }
+            val mi = media[f.uri]
+            val hgt = if (c == Category.Video) { val w = resources.displayMetrics.widthPixels - ui.dp(28); if (mi != null && mi.width > 0) (w.toDouble() * mi.height / mi.width).toInt().coerceIn(ui.dp(150), ui.dp(320)) else ui.dp(200) } else ui.dp(130)
+            card.addView(stage, LinearLayout.LayoutParams(-1, hgt))
+            // controls
+            val ctl = ui.hbox().apply { setPadding(ui.dp(8), ui.dp(4), ui.dp(12), 0) }
+            playBtn = ImageView(this).apply { setImageResource(R.drawable.ic_play); setColorFilter(ui.col(R.color.text)); setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8)); setOnClickListener { stage.performClick() } }
+            ctl.addView(playBtn, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
+            seekBar = android.widget.SeekBar(this).apply {
+                progressTintList = android.content.res.ColorStateList.valueOf(ui.col(R.color.accent)); thumbTintList = progressTintList
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: android.widget.SeekBar, p: Int, user: Boolean) { if (user) media0?.seek(p) }
+                    override fun onStartTrackingTouch(s: android.widget.SeekBar) {}; override fun onStopTrackingTouch(s: android.widget.SeekBar) {} })
+            }
+            ctl.addView(seekBar, LinearLayout.LayoutParams(0, -2, 1f))
+            timeText = ui.text("0:00 / " + Fmt.time(mi?.duration ?: 0.0), 12f, R.color.muted); ctl.addView(timeText)
+            card.addView(ctl)
+        } else if (c == Category.Image) {
+            val iv = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_media) }
+            card.addView(iv, LinearLayout.LayoutParams(-1, ui.dp(220)))
+            bg.execute { val b = try { val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; contentResolver.openInputStream(f.uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+                var ss = 1; while (o.outWidth / ss > 1400 || o.outHeight / ss > 1400) ss *= 2
+                contentResolver.openInputStream(f.uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = ss }) } ?: Engine.decodeBitmap(this, f.uri) } catch (_: Throwable) { null }
+                h.post { if (b != null) iv.setImageBitmap(b) } }
+        } else {
+            card.addView(ui.hbox().apply { setPadding(ui.dp(14), ui.dp(16), ui.dp(14), ui.dp(4)); addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_doc); setColorFilter(ui.col(R.color.accent)); layoutParams = LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)) }) })
+        }
+        // title
+        val info = ui.vbox().apply { setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(12)) }
+        info.addView(ui.text(f.base, 18f, bold = true).apply { maxLines = 2 })
+        info.addView(ui.text((infos[f.uri] ?: "") + (if (custom.containsKey(f.uri)) "  ★ свои настройки" else ""), 12.5f, R.color.muted))
+        card.addView(info)
+        return card
+    }
+
+    private fun waveCard(c: Category, f: InFile): View? {
+        val mi = media[f.uri] ?: return null; if (mi.duration <= 0 || !mi.hasAudio && c == Category.Audio) return null
+        val card = ui.card()
+        val (ts, te) = trimOf(c)
+        val lbl = ui.text("", 12.5f, R.color.cyan)
+        fun label(s: Double, e: Double) { val ee = if (e > 0) e else mi.duration; lbl.text = "Начало ${Fmt.time(s)}  ·  Конец ${Fmt.time(ee)}  ·  Длина ${Fmt.time(ee - s)}" }
+        val wv = WaveView(this).apply { duration = mi.duration; start = ts.coerceAtMost(mi.duration); end = te.coerceAtMost(mi.duration); background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_wave)
+            peaks = Waveform.cached(f.uri.toString())
+            onTrim = { s, e -> setTrim(c, s, e); label(s, e); bottomInfo?.text = estimate(c) }
+            onSeek = { t -> media0?.seek((t * 1000).toInt()) } }
+        waveView = wv
+        if (wv.peaks == null) { if (!mi.hasAudio) wv.peaks = FloatArray(140) { 0.08f } else bg.execute { val p = Waveform.load(this, f, mi.duration); h.post { if (waveView === wv) wv.peaks = p } } }
+        card.addView(ui.hbox().apply { addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_cut); setColorFilter(ui.col(R.color.accent)); layoutParams = LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)) }); addView(ui.section("  Обрезка").apply { setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            if (ts > 0 || te > 0) addView(ui.text("Сбросить", 13f, R.color.accent).apply { setPadding(ui.dp(8), ui.dp(4), 0, ui.dp(4)); setOnClickListener { setTrim(c, 0.0, 0.0); show(page, true) } }) })
+        card.addView(wv, LinearLayout.LayoutParams(-1, ui.dp(110)).apply { topMargin = ui.dp(8) })
+        label(ts, te); card.addView(lbl.apply { setPadding(0, ui.dp(8), 0, 0) })
+        card.addView(ui.note("Тяните голубые края, чтобы оставить нужный кусок. Нажмите на волну — перемотка." + if (files[c]!!.size > 1) " Обрезка применится ко всем файлам." else ""))
+        return card
+    }
+
+    private fun chips(items: List<Pair<String, String>>, selected: String?, pick: (String) -> Unit): View {
+        val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val row = ui.hbox(); hs.addView(row)
+        for ((key, label) in items) {
+            val on = key == selected
+            row.addView(ui.text(label, 14f, bold = true).apply {
+                setTextColor(if (on) 0xFFFFFFFF.toInt() else ui.col(R.color.text)); gravity = Gravity.CENTER; minWidth = ui.dp(64)
+                background = ContextCompat.getDrawable(this@MainActivity, if (on) R.drawable.chip_on else R.drawable.chip_off)
+                setPadding(ui.dp(14), ui.dp(11), ui.dp(14), ui.dp(11)); setOnClickListener { pick(key) }
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ui.dp(8) })
+        }
+        return hs
+    }
+
+    private fun formatCard(c: Category): View {
+        val card = ui.card(ui.section("Формат"))
+        when (c) {
+            Category.Video -> {
+                val vids = listOf("mp4", "mkv", "avi", "mov", "webm", "gif"); val auds = listOf("mp3", "wav", "flac", "aac", "m4a", "wma")
+                val items = mutableListOf("mp3" to "MP3"); items += vids.map { it to it.uppercase() }; items += auds.drop(1).map { it to it.uppercase() }; items += "more" to "Ещё…"
+                card.addView(chips(items, vTarget ?: vOpt.format) { k ->
+                    when {
+                        k == "more" -> { val outs = Formats.outputs(Category.Video); ui.choose("Все форматы видео", outs.map { it.label }, outs.indexOfFirst { it.ext == vOpt.format }) { vOpt.format = outs[it].ext; vTarget = null; changed() } }
+                        k in auds -> { vTarget = k; show(page, true) }
+                        else -> { vTarget = null; vOpt.format = k; if (vOpt.codec !in (Ff.containers[k]?.video ?: emptyList()) && vOpt.codec != "copy") vOpt.codec = "auto"; changed() }
+                    } })
+                card.addView(ui.note(if (vTarget != null) "Из видео будет извлечён только звук в ${vTarget!!.uppercase()}." else "Видео будет сохранено в ${vOpt.format.uppercase()}. MP3, WAV, FLAC, AAC, M4A, WMA — только звук."))
+            }
+            Category.Audio -> {
+                val q = listOf("mp3", "m4a", "wav", "flac", "aac", "ogg", "opus", "wma")
+                card.addView(chips(q.map { it to it.uppercase() } + ("more" to "Ещё…"), aOpt.format) { k ->
+                    if (k == "more") { val outs = Formats.outputs(Category.Audio); ui.choose("Все форматы аудио", outs.map { it.label }, outs.indexOfFirst { it.ext == aOpt.format }) { aOpt.format = outs[it].ext; changed() } } else { aOpt.format = k; changed() } })
+            }
+            Category.Image -> {
+                val q = listOf("jpg", "png", "webp", "heic", "avif", "gif", "ico")
+                card.addView(chips(q.map { it to it.uppercase() } + ("more" to "Ещё…"), iOpt.format) { k ->
+                    if (k == "more") { val outs = Formats.outputs(Category.Image).filter { it.ext != "pdf" }; ui.choose("Все форматы фото", outs.map { it.label }, outs.indexOfFirst { it.ext == iOpt.format }) { iOpt.format = outs[it].ext; changed() } } else { iOpt.format = k; changed() } })
+            }
+            Category.Document -> card.addView(chips(listOf("pdf" to "PDF", "jpg" to "JPG", "png" to "PNG"), dOpt.format) { k -> dOpt.format = k; changed() })
+        }
+        return card
+    }
+
+    private var bottomInfo: TextView? = null
+    private fun target(c: Category) = when (c) { Category.Video -> vTarget ?: vOpt.format; Category.Audio -> aOpt.format; Category.Image -> iOpt.format; Category.Document -> dOpt.format }.uppercase()
 
     private fun categoryPage(c: Category): View {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -167,46 +381,59 @@ class MainActivity : AppCompatActivity() {
         val box = ui.vbox(14)
         sv.addView(box); root.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
         val list = files[c]!!
-
-        // pick area
-        val drop = ui.vbox(18).apply {
-            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_drop); gravity = Gravity.CENTER; layoutParams = ui.lp(bottom = 10)
-            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_upload); setColorFilter(ui.col(R.color.accent)); layoutParams = LinearLayout.LayoutParams(ui.dp(34), ui.dp(34)) })
-            addView(ui.text("Выберите файлы", 16f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, 0) })
-            addView(ui.note("или нажмите «Поделиться → CONVER» в Галерее или Файлах").apply { gravity = Gravity.CENTER })
-            setOnClickListener { pickFiles.launch(mimes(c)) }
-        }
-        box.addView(drop)
-        box.addView(ui.buttons(ui.button("+ Файлы") { pickFiles.launch(mimes(c)) }, ui.button("+ Папка") { pickTree.launch(null) },
-            if (list.isNotEmpty()) ui.button("Очистить") { list.clear(); show(page) } else null))
-        // files
-        if (list.isNotEmpty()) {
-            val card = ui.card(ui.section("Файлы: ${list.size}"))
-            for (f in list) {
-                val row = ui.hbox().apply { background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_row); setPadding(ui.dp(12), ui.dp(9), ui.dp(4), ui.dp(9)); layoutParams = ui.lp(bottom = 6) }
-                val col = ui.vbox().apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-                col.addView(ui.text(f.name, 14f).apply { maxLines = 2 })
-                col.addView(ui.text((infos[f.uri] ?: "") + (if (custom.containsKey(f.uri)) "  ★ свои настройки" else ""), 12f, R.color.muted))
-                row.addView(col)
-                row.addView(ImageView(this).apply { setImageResource(R.drawable.ic_close); setColorFilter(ui.col(R.color.muted)); setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10)); setOnClickListener { list.remove(f); custom.remove(f.uri); show(page, true) } })
-                row.setOnClickListener { fileMenu(f, c) }
-                card.addView(row)
+        if (mode[c] == "merge") box.addView(ui.card(ui.hbox().apply {
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_merge); setColorFilter(ui.col(R.color.accent)); layoutParams = LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)) })
+            addView(ui.text("  Режим объединения: файлы склеятся по порядку", 13.5f).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_close); setColorFilter(ui.col(R.color.muted)); setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6)); setOnClickListener { mode.remove(c); show(page, true) } })
+        }))
+        val f = curFile(c)
+        if (f == null) {
+            box.addView(ui.vbox(22).apply {
+                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_drop); gravity = Gravity.CENTER; layoutParams = ui.lp(bottom = 10)
+                addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_upload); setColorFilter(ui.col(R.color.accent)); layoutParams = LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)) })
+                addView(ui.text(when (c) { Category.Video -> "Выберите видео"; Category.Audio -> "Выберите аудио"; Category.Image -> "Выберите фото"; Category.Document -> "Выберите PDF, фото или TXT" }, 17f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(8), 0, 0) })
+                addView(ui.note("или нажмите «Поделиться → CONVER» в Галерее или Файлах").apply { gravity = Gravity.CENTER })
+                setOnClickListener { pickFiles.launch(mimes(c)) }
+            })
+            box.addView(ui.buttons(ui.button("+ Файлы") { pickFiles.launch(mimes(c)) }, ui.button("+ Папка") { pickTree.launch(null) }))
+        } else {
+            box.addView(mediaCard(c, f))
+            // file strip
+            val strip = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; layoutParams = ui.lp(bottom = 10) }
+            val sr = ui.hbox(); strip.addView(sr)
+            list.forEachIndexed { i, x ->
+                val on = x.uri == f.uri
+                sr.addView(ui.hbox().apply {
+                    background = ContextCompat.getDrawable(this@MainActivity, if (on) R.drawable.chip_on else R.drawable.chip_off); setPadding(ui.dp(12), ui.dp(7), ui.dp(4), ui.dp(7))
+                    addView(ui.text(x.name, 12.5f).apply { maxLines = 1; maxWidth = ui.dp(150); ellipsize = android.text.TextUtils.TruncateAt.MIDDLE; if (on) setTextColor(0xFFFFFFFF.toInt()) })
+                    addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_close); setColorFilter(if (on) 0xFFFFFFFF.toInt() else ui.col(R.color.muted)); setPadding(ui.dp(6), 0, ui.dp(4), 0); setOnClickListener { list.remove(x); custom.remove(x.uri); if (on) releaseMedia(); show(page, true) } })
+                    setOnClickListener { if (!on) { cur[c] = i; releaseMedia(); show(page, true) } else fileMenu(x, c) }
+                }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = ui.dp(6) })
             }
-            card.addView(ui.note("Нажмите на файл: свои настройки, предпросмотр, открыть."))
-            box.addView(card)
+            sr.addView(ui.text("+ Добавить", 13f, R.color.accent, true).apply { background = ContextCompat.getDrawable(this@MainActivity, R.drawable.chip_off); setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8)); setOnClickListener { pickFiles.launch(mimes(c)) } })
+            box.addView(strip)
+            if (c == Category.Video || c == Category.Audio) waveCard(c, f)?.let { box.addView(it) }
         }
-        // profile + settings
-        if (c != Category.Document) box.addView(profileCard(c))
-        when (c) { Category.Video -> videoSettings(box); Category.Audio -> audioSettings(box); Category.Image -> imageSettings(box); Category.Document -> docSettings(box) }
+        box.addView(formatCard(c))
+        // settings (collapsed by default — the format buttons cover the usual case)
+        box.addView(ui.row("⚙  Качество, размер и другие настройки", if (showSettings) "скрыть" else "показать") { showSettings = !showSettings; show(page, true) })
+        if (showSettings) {
+            if (c != Category.Document) box.addView(profileCard(c))
+            when (c) {
+                Category.Video -> if (vTarget != null) { val brs = listOf(96, 128, 192, 256, 320); box.addView(ui.card(ui.section("Звук ${vTarget!!.uppercase()}"), ui.row("Битрейт", "${maxOf(192, vOpt.audioBitrate)} кбит/с") { ui.choose("Битрейт", brs.map { "$it кбит/с" }, brs.indexOf(vOpt.audioBitrate)) { vOpt.audioBitrate = brs[it]; changed() } }, ui.switch("Выровнять громкость", vOpt.normalize) { vOpt.normalize = it; Store.saveOpt(Category.Video, vOpt) })) } else videoSettings(box)
+                Category.Audio -> audioSettings(box); Category.Image -> imageSettings(box); Category.Document -> docSettings(box)
+            }
+        }
 
         // bottom bar
         val bar = ui.vbox(12).apply { setBackgroundColor(ui.col(R.color.panel)) }
-        bar.addView(ui.text(estimate(c), 12.5f, R.color.cyan))
+        bottomInfo = ui.text(estimate(c), 12.5f, R.color.cyan); bar.addView(bottomInfo)
+        val label = when { mode[c] == "merge" -> "Объединить (${list.size}) в ${target(c)}"; list.size > 1 -> "Конвертировать ${list.size} в ${target(c)}"; else -> "Конвертировать в ${target(c)}" }
         bar.addView(ui.hbox().apply {
             setPadding(0, ui.dp(8), 0, 0)
-            addView(ui.button("Ещё…") { more(c) })
+            addView(ui.button("Ещё…") { more(c) }, LinearLayout.LayoutParams(ui.dp(84), ui.dp(56)))
             addView(View(this@MainActivity), LinearLayout.LayoutParams(ui.dp(8), 1))
-            addView(ui.button(if (list.size > 1) "Конвертировать (${list.size})" else "Конвертировать", accent = true) { convert(c) }.apply { isEnabled = list.isNotEmpty(); alpha = if (list.isEmpty()) 0.5f else 1f }, LinearLayout.LayoutParams(0, ui.dp(52), 1f))
+            addView(ui.button(label, accent = true) { convert(c) }.apply { textSize = 16f; isEnabled = list.isNotEmpty(); alpha = if (list.isEmpty()) 0.5f else 1f }, LinearLayout.LayoutParams(0, ui.dp(56), 1f))
         })
         root.addView(bar)
         return root
@@ -442,7 +669,14 @@ class MainActivity : AppCompatActivity() {
     }
     fun convert(c: Category) {
         val l = files[c]!!; if (l.isEmpty()) return
-        Store.saveOpt(c, opt(c))
+        Store.saveOpt(c, opt(c)); media0?.pause()
+        if (mode[c] == "merge") {
+            if (l.size < 2) { toast("Для объединения нужно хотя бы 2 файла"); return }
+            enqueue(listOf(Job(if (c == Category.Video) JobKind.MergeVideo else JobKind.MergeAudio, c, l.toList(), cloneOpt(c), "{name}_объединено"))); return
+        }
+        if (c == Category.Video && vTarget != null) {
+            enqueue(l.map { Job(JobKind.ExtractAudio, Category.Audio, listOf(it), AudioOpt(format = vTarget!!, bitrate = maxOf(192, vOpt.audioBitrate), normalize = vOpt.normalize, trimStart = vOpt.trimStart, trimEnd = vOpt.trimEnd), pattern(Category.Audio)) }); return
+        }
         enqueue(l.map { f -> Job(JobKind.Convert, c, listOf(f), custom[f.uri] ?: cloneOpt(c), pattern(c)) })
     }
     private fun more(c: Category) {
@@ -621,6 +855,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** used by the UI smoke test */
-    fun tourShow(p: String) = when (p) { "video" -> nav.selectedItemId = R.id.t_video; "audio" -> nav.selectedItemId = R.id.t_audio; "image" -> nav.selectedItemId = R.id.t_image; "doc" -> nav.selectedItemId = R.id.t_doc; "queue" -> nav.selectedItemId = R.id.t_queue; else -> show(p) }
+    fun tourShow(p: String) = when (p) { "home" -> nav.selectedItemId = R.id.t_home; "video" -> nav.selectedItemId = R.id.t_video; "audio" -> nav.selectedItemId = R.id.t_audio; "image" -> nav.selectedItemId = R.id.t_image; "queue" -> nav.selectedItemId = R.id.t_queue; else -> show(p) }
     fun tourAdd(uris: List<Uri>) = addUris(uris, null)
 }

@@ -91,18 +91,19 @@ class FormatsTest {
     @Test fun screenshots() {
         App.ctx = ctx.applicationContext
         val png = gen("shot.png", "-f", "lavfi", "-i", "testsrc2=size=800x600", "-frames:v", "1")
-        val vid = gen("shot.mp4", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=3", "-c:v", "libx264", "-pix_fmt", "yuv420p")
+        val vid = gen("shot.mp4", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=6", "-f", "lavfi", "-i", "sine=frequency=330:duration=6", "-af", "volume='0.2+0.8*abs(sin(t*2))':eval=frame", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest")
+        val aud = gen("song.mp3", "-f", "lavfi", "-i", "sine=frequency=220:duration=20", "-af", "volume='0.1+0.9*abs(sin(t*1.3))':eval=frame")
         val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
         val sc = ActivityScenario.launch<MainActivity>(Intent(ctx, MainActivity::class.java))
         fun snap(n: String) { Thread.sleep(1500); ui.takeScreenshot()?.let { b -> File(out, "$n.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
-        sc.onActivity { it.tourAdd(listOf(Uri.fromFile(vid))) }; snap("1-video")
-        sc.onActivity { it.tourShow("audio") }; snap("2-audio")
+        snap("0-home")
+        sc.onActivity { it.tourAdd(listOf(Uri.fromFile(vid))) }; Thread.sleep(2500); snap("1-video")
+        sc.onActivity { it.tourAdd(listOf(Uri.fromFile(aud))) }; Thread.sleep(2500); snap("2-audio")
         sc.onActivity { it.tourAdd(listOf(Uri.fromFile(png))) }; snap("3-image")
         sc.onActivity { it.tourShow("doc") }; snap("4-docs")
-        sc.onActivity { it.convert(Category.Image) }; snap("5-queue")
-        Thread.sleep(3000); snap("6-queue-done")
-        sc.onActivity { it.tourShow("history") }; snap("7-history")
-        sc.onActivity { it.tourShow("settings") }; snap("8-settings")
+        sc.onActivity { it.convert(Category.Image) }; Thread.sleep(3000); snap("5-queue")
+        sc.onActivity { it.tourShow("home") }; snap("6-home-files")
+        sc.onActivity { it.tourShow("settings") }; snap("7-settings")
         sc.close()
     }
 }

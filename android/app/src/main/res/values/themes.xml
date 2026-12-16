@@ -1,11 +1,12 @@
 <resources>
     <style name="Theme.Conver" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/accent</item><item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorPrimaryContainer">#2B2250</item><item name="colorOnPrimaryContainer">@color/text</item>
-        <item name="colorSecondary">@color/cyan</item><item name="colorSecondaryContainer">#2B2250</item><item name="colorOnSecondaryContainer">@color/text</item>
+        <item name="colorPrimaryContainer">#16284A</item><item name="colorOnPrimaryContainer">@color/text</item>
+        <item name="colorSecondary">@color/cyan</item><item name="colorSecondaryContainer">#16284A</item><item name="colorOnSecondaryContainer">@color/text</item>
         <item name="colorSurface">@color/surface</item><item name="colorSurfaceContainer">@color/panel</item><item name="colorSurfaceContainerHigh">@color/surface2</item>
         <item name="colorSurfaceContainerHighest">@color/surface2</item><item name="colorOnSurface">@color/text</item><item name="colorOnSurfaceVariant">@color/muted</item>
         <item name="android:colorBackground">@color/bg</item><item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item><item name="android:navigationBarColor">@color/panel</item>
     </style>
+    <style name="NavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator"><item name="android:color">#1E3A66</item></style>
 </resources>

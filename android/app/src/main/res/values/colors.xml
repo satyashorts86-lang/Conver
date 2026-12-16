@@ -1,5 +1,5 @@
 <resources>
     <color name="bg">#0B0C10</color><color name="panel">#12131A</color><color name="surface">#181922</color><color name="surface2">#22232E</color>
     <color name="line">#2E3040</color><color name="text">#ECEBFF</color><color name="muted">#9A9BB0</color>
-    <color name="accent">#7C5CFF</color><color name="blue">#3B82F6</color><color name="cyan">#22D3EE</color><color name="ok">#3ECF8E</color><color name="bad">#FF5C7C</color>
+    <color name="accent">#3B82F6</color><color name="blue">#3B82F6</color><color name="cyan">#22D3EE</color><color name="ok">#3ECF8E</color><color name="bad">#FF5C7C</color>
 </resources>
