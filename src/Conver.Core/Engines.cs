@@ -111,6 +111,7 @@ public static class Engines
 
     public record GpuEncoder(string Vendor, string Codec, string Encoder);
     static List<GpuEncoder> _gpu;
+    public static List<GpuEncoder> CachedGpu => _gpu;
     /// <summary>Real check: tries to encode a few frames with each hardware encoder; keeps only those that work on this PC.</summary>
     public static async Task<List<GpuEncoder>> DetectGpu(bool force = false)
     {

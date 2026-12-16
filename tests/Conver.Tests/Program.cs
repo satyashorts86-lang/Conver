@@ -11,7 +11,7 @@ var sw = Stopwatch.StartNew();
 
 async Task<Job> Run(string section, string name, Job job)
 {
-    job.OutputDir = Path.Combine(outDir, section); job.NamePattern = "{name}_" + System.Text.RegularExpressions.Regex.Replace(name, @"[^\w]+", "_");
+    job.OutputDir = Path.Combine(outDir, System.Text.RegularExpressions.Regex.Replace(section, @"[^\w]+", "_")); job.NamePattern = "{name}_" + System.Text.RegularExpressions.Regex.Replace(name, @"[^\w]+", "_");
     var t = Stopwatch.StartNew();
     try
     {
