@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AssemblyName>CONVER</AssemblyName>
+    <RootNamespace>Conver</RootNamespace>
+    <ApplicationIcon>Assets\conver.ico</ApplicationIcon>
+    <Product>CONVER</Product>
+    <Company>CONVER</Company>
+    <Version>1.0.0</Version>
+    <SatelliteResourceLanguages>ru;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Conver.Core\Conver.Core.csproj" />
+    <Resource Include="Assets\logo.png" />
+    <Resource Include="Assets\conver.ico" />
+  </ItemGroup>
+</Project>

@@ -240,8 +240,8 @@ public static class Converter
             if (ext is not ("gif" or "png") && mi.Duration <= 0 && !wantVideo) throw new ConvertException("Проверка не пройдена: нулевая длительность");
             return;
         }
-        var head = new byte[64]; using (var fs = File.OpenRead(file)) fs.Read(head, 0, 64);
-        string s(int o, int l) => System.Text.Encoding.ASCII.GetString(head, o, l);
+        var head = new byte[128]; int got; using (var fs = File.OpenRead(file)) got = fs.Read(head, 0, 128);
+        string s(int o, int l) => o + l <= got ? System.Text.Encoding.ASCII.GetString(head, o, l) : "";
         switch (ext)
         {
             case "pdf": if (s(0, 4) != "%PDF") throw new ConvertException("Проверка не пройдена: это не PDF"); return;

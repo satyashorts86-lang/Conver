@@ -101,9 +101,15 @@ public static class Engines
                 "poppler" => (PdfToPpm, "-v"), "soffice" => (Soffice, "--version"), "calibre" => (EbookConvert, "--version"), _ => (null, null)
             };
             if (exe == null) return null;
+            if (key == "soffice")
+            {
+                var ini = Path.Combine(Path.GetDirectoryName(exe), "version.ini");
+                if (File.Exists(ini)) { var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(ini), @"(?m)^(?:MsiProductVersion|ProductVersion)=([\d\.]+)"); if (m.Success) return "LibreOffice " + m.Groups[1].Value; }
+            }
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(key == "soffice" ? 40 : 15));
             var r = await Run(exe, new[] { arg }, cts.Token);
             var line = (r.Out + "\n" + r.Err).Split('\n').Select(x => x.Trim()).FirstOrDefault(x => x.Length > 0) ?? "";
+            if (line.Length == 0) return "установлен";
             return line.Length > 90 ? line[..90] : line;
         }
         catch { return null; }

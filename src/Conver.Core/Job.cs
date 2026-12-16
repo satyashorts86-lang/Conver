@@ -24,9 +24,9 @@ public class Job : INotifyPropertyChanged
     internal Process Proc;
     internal CancellationTokenSource Cts;
 
-    JobStatus _st; public JobStatus Status { get => _st; set { _st = value; On(nameof(Status), nameof(StatusText), nameof(CanRetry), nameof(CanCancel), nameof(IsActive)); } }
+    JobStatus _st; public JobStatus Status { get => _st; set { _st = value; On(nameof(Status), nameof(StatusText), nameof(CanRetry), nameof(CanCancel), nameof(IsActive), nameof(Busy)); } }
     double _p; public double Progress { get => _p; set { _p = Math.Clamp(value, 0, 1); On(nameof(Progress), nameof(ProgressPercent), nameof(StatusText)); } }
-    bool _ind; public bool Indeterminate { get => _ind; set { _ind = value; On(nameof(Indeterminate)); } }
+    bool _ind; public bool Indeterminate { get => _ind; set { _ind = value; On(nameof(Indeterminate), nameof(Busy)); } }
     string _err; public string Error { get => _err; set { _err = value; On(nameof(Error), nameof(StatusText)); } }
     string _note; public string Note { get => _note; set { _note = value; On(nameof(Note)); } }
     string _speed; public string Speed { get => _speed; set { _speed = value; On(nameof(Speed), nameof(StatusText)); } }
@@ -46,6 +46,7 @@ public class Job : INotifyPropertyChanged
     public bool CanRetry => Status is JobStatus.Failed or JobStatus.Canceled;
     public bool CanCancel => Status is JobStatus.Waiting or JobStatus.Running or JobStatus.Paused;
     public bool IsActive => Status is JobStatus.Running;
+    public bool Busy => Status == JobStatus.Running && Indeterminate;
     public long InputSize => Inputs.Sum(p => { try { return new FileInfo(p).Length; } catch { return 0L; } });
     public long OutputSize => Outputs.Sum(p => { try { return new FileInfo(p).Length; } catch { return 0L; } });
     public string StatusText => Status switch

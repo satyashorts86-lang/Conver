@@ -42,7 +42,7 @@ public static class Formats
         new("bmp", "BMP", Category.Image, true, true, "magick"), new("gif", "GIF", Category.Image, true, true, "magick"),
         new("tiff", "TIFF", Category.Image, true, true, "magick"), new("tif", "TIF", Category.Image, true, true, "magick"),
         new("ico", "ICO", Category.Image, true, true, "magick", "значок до 256×256"), new("svg", "SVG", Category.Image, true, true, "magick", "запись: растр внутри SVG"),
-        new("heic", "HEIC", Category.Image, true, true, "magick"), new("heif", "HEIF", Category.Image, true, true, "magick"),
+        new("heic", "HEIC", Category.Image, true, false, "magick", "только чтение: кодировщика HEVC нет"), new("heif", "HEIF", Category.Image, true, false, "magick", "только чтение"),
         new("avif", "AVIF", Category.Image, true, true, "magick"), new("psd", "PSD", Category.Image, true, true, "magick", "чтение: сведённое изображение"),
         new("tga", "TGA", Category.Image, true, true, "magick"), new("dds", "DDS", Category.Image, true, true, "magick"),
         new("jp2", "JP2 (JPEG 2000)", Category.Image, true, true, "magick"), new("pdf", "PDF", Category.Image, false, true, "magick", "собрать PDF из изображений"),
