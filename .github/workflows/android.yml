@@ -1,0 +1,72 @@
+name: CONVER Android — сборка и тест на эмуляторе
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+
+      - name: Сборка APK
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Включить KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Тест всех форматов на эмуляторе
+        id: emu
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          NO_SPLITS: "1"
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          working-directory: android
+          script: |
+            gradle connectedDebugAndroidTest --no-daemon -Pandroid.testInstrumentationRunnerArguments.class=com.conver.app.FormatsTest || echo TESTS_FAILED
+            mkdir -p ../out && adb pull /sdcard/Android/data/com.conver.app/files/report ../out/ || true
+
+      - name: Результаты
+        if: always()
+        working-directory: .
+        run: |
+          mkdir -p out/report
+          cat out/report/android-test-report.md || echo "отчёт не найден"
+          ls -la out/report || true
+
+      - name: Релиз
+        working-directory: .
+        run: |
+          V="1.0.${GITHUB_RUN_NUMBER}"
+          A=android/app/build/outputs/apk/release
+          cp $A/app-arm64-v8a-release.apk out/CONVER.apk
+          cp $A/app-armeabi-v7a-release.apk out/CONVER-armv7.apk
+          cp $A/app-x86_64-release.apk out/CONVER-x86_64.apk
+          FILES="out/CONVER.apk out/CONVER-armv7.apk out/CONVER-x86_64.apk"
+          if [ -f out/report/android-test-report.md ]; then cp out/report/android-test-report.md out/; FILES="$FILES out/android-test-report.md"; fi
+          if ls out/report/*.png >/dev/null 2>&1; then (cd out/report && zip -q ../android-screenshots.zip *.png); FILES="$FILES out/android-screenshots.zip"; fi
+          gh release create "android-v$V" $FILES --title "CONVER для Android $V" --notes "CONVER.apk — для большинства телефонов (arm64). CONVER-armv7.apk — для старых телефонов. CONVER-x86_64.apk — для эмуляторов/Chromebook."

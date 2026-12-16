@@ -1,0 +1,7 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/t_video" android:icon="@drawable/ic_video" android:title="Видео"/>
+    <item android:id="@+id/t_audio" android:icon="@drawable/ic_audio" android:title="Аудио"/>
+    <item android:id="@+id/t_image" android:icon="@drawable/ic_image" android:title="Фото"/>
+    <item android:id="@+id/t_doc" android:icon="@drawable/ic_doc" android:title="Документы"/>
+    <item android:id="@+id/t_queue" android:icon="@drawable/ic_queue" android:title="Очередь"/>
+</menu>
