@@ -1,0 +1,9 @@
+bin/
+obj/
+publish/
+engines/
+dl/
+out/
+*.user
+.vs/
+test-report.md

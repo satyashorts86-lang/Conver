@@ -1,0 +1,71 @@
+name: CONVER — сборка и тест всех форматов
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+
+      - name: Движки (FFmpeg, ImageMagick, Pandoc, Poppler)
+        shell: pwsh
+        run: ./tools/get-engines.ps1
+
+      - name: LibreOffice и Calibre (для тестов документов)
+        shell: pwsh
+        continue-on-error: true
+        run: choco install libreoffice-fresh calibre -y --no-progress --limit-output
+
+      - name: Тест всех форматов и функций
+        shell: pwsh
+        env:
+          CONVER_ENGINES: ${{ github.workspace }}\engines
+        run: |
+          dotnet run --project tests/Conver.Tests -c Release -- "${{ github.workspace }}\test-report.md"
+          Get-Content test-report.md -Encoding utf8 | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test-report, path: test-report.md }
+
+      - name: Сборка приложения
+        if: hashFiles('src/Conver/Conver.csproj') != ''
+        shell: pwsh
+        run: |
+          dotnet publish src/Conver/Conver.csproj -c Release -r win-x64 --self-contained true -o publish -p:Version=1.0.${{ github.run_number }}
+          Copy-Item engines publish/engines -Recurse
+          if (!(Test-Path publish/CONVER.exe)) { throw "CONVER.exe не собран" }
+
+      - name: Установщик
+        if: hashFiles('src/Conver/Conver.csproj') != ''
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          $env:APP_VERSION = "1.0.${{ github.run_number }}"
+          & $iscc installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          Copy-Item test-report.md out/test-report.md
+
+      - uses: softprops/action-gh-release@v2
+        if: hashFiles('out/CONVER-Setup.exe') != ''
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: CONVER 1.0.${{ github.run_number }}
+          body_path: test-report.md
+          files: |
+            out/CONVER-Setup.exe
+            out/test-report.md
