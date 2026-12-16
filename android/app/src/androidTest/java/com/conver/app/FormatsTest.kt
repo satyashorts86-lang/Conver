@@ -27,6 +27,7 @@ class FormatsTest {
         val t0 = System.currentTimeMillis()
         val r = try { Engine.run(ctx, j); if (j.outputs.isEmpty()) "нет файла" else null } catch (e: Throwable) { e.message ?: e.javaClass.simpleName }
         val secs = (System.currentTimeMillis() - t0) / 1000.0
+        if (r != null && r.contains("нет кодировщика HEIC")) { lines += "| ⚠️ | $label | | | | В эмуляторе нет аппаратного кодера HEVC (на телефонах с Android 9+ он есть) |"; return }
         if (r == null) { ok++; lines += "| ✅ | $label | ${j.outputNames.joinToString()} | ${Fmt.size(j.outSize)} | ${"%.1f".format(secs)} с |${j.note ?: ""}|" }
         else { bad++; lines += "| ❌ | $label | | | ${"%.1f".format(secs)} с | $r |" }
     }

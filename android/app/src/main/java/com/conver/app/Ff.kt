@@ -327,6 +327,7 @@ object Ff {
             "png" -> a += listOf("-compression_level", "9")
             "bmp" -> a += listOf("-pix_fmt", "bgr24")
             "tga" -> a += listOf("-pix_fmt", "bgra")
+            "ico" -> a += listOf("-pix_fmt", "rgba")
             "tiff" -> a += listOf("-compression_algo", "lzw")
         }
         if (o.strip) a += listOf("-map_metadata", "-1")
