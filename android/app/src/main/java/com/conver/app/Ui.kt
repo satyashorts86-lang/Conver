@@ -34,9 +34,10 @@ class Ui(val c: Context) {
         background = ContextCompat.getDrawable(c, R.drawable.bg_card); layoutParams = lp(bottom = 10)
         views.filterNotNull().forEach { addView(it) }
     }
-    fun button(t: String, accent: Boolean = false, click: () -> Unit) = MaterialButton(c, null, if (accent) com.google.android.material.R.attr.materialButtonStyle else com.google.android.material.R.attr.materialButtonTonalStyle).apply {
+    fun button(t: String, accent: Boolean = false, click: () -> Unit) = MaterialButton(c).apply {
         text = t; isAllCaps = false; textSize = 14f; cornerRadius = dp(12); setOnClickListener { click() }
-        if (accent) { background = ContextCompat.getDrawable(c, R.drawable.bg_grad); setTextColor(0xFFFFFFFF.toInt()) }
+        if (accent) { background = ContextCompat.getDrawable(c, R.drawable.bg_grad); backgroundTintList = null; setTextColor(0xFFFFFFFF.toInt()) }
+        else { backgroundTintList = android.content.res.ColorStateList.valueOf(col(R.color.surface2)); setTextColor(col(R.color.text)) }
     }
     /** "Label ........ Value ›" row that opens a picker */
     fun row(label: String, value: String, click: () -> Unit) = hbox().apply {
