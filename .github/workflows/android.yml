@@ -47,7 +47,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           working-directory: android
           script: |
-            gradle connectedDebugAndroidTest --no-daemon -Pandroid.testInstrumentationRunnerArguments.class=com.conver.app.FormatsTest || echo TESTS_FAILED
+            gradle connectedDebugAndroidTest --no-daemon -Pandroid.testInstrumentationRunnerArguments.class=com.conver.app.FormatsTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || echo TESTS_FAILED
+            adb logcat -d -s CONVER_TEST:I | grep -E '❌|Итого' || true
             mkdir -p ../out && adb pull /sdcard/Android/data/com.conver.app/files/report ../out/ || true
 
       - name: Результаты

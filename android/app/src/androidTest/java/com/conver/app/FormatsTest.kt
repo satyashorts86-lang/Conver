@@ -83,7 +83,7 @@ class FormatsTest {
 
         lines += "\n**Итого: $ok из ${ok + bad} успешно.**"
         File(out, "android-test-report.md").writeText(lines.joinToString("\n"))
-        android.util.Log.i("CONVER_TEST", "RESULT $ok/${ok + bad}")
+        lines.forEach { android.util.Log.i("CONVER_TEST", it) }
         assertEquals("Ошибки: см. android-test-report.md", 0, bad)
     }
 
