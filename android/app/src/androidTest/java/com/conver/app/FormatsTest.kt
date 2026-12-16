@@ -16,7 +16,7 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class FormatsTest {
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-    private val out = File(ctx.filesDir, "report").apply { deleteRecursively(); mkdirs() }
+    private val out = File(ctx.filesDir, "report").apply { mkdirs() }
     private val src = File(ctx.cacheDir, "samples").apply { mkdirs() }
     private val lines = mutableListOf<String>(); private var ok = 0; private var bad = 0
 
