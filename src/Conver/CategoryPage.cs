@@ -552,6 +552,8 @@ public class CategoryPage : UserControl
         Enqueue(jobs);
     }
 
+    public void ConvertForTour() => Convert();
+
     void Enqueue(List<Job> jobs)
     {
         App.Queue.AddRange(jobs);

@@ -41,12 +41,36 @@ public partial class MainWindow : Window
             Go("video");
             if (App.StartupFiles.Length > 0) AddAuto(App.StartupFiles);
             _ = Engines.DetectGpu();
+            if (App.TourDir != null) _ = Tour(App.TourDir);
         };
         Closing += (s, e) =>
         {
             if (App.Queue.Jobs.Any(j => j.CanCancel) && MessageBox.Show(this, "Конвертация ещё идёт. Остановить и выйти?", "CONVER", MessageBoxButton.YesNo) != MessageBoxResult.Yes) { e.Cancel = true; return; }
             App.Queue.CancelAll();
         };
+    }
+
+    async Task Tour(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        await Task.Delay(1500);
+        foreach (var key in new[] { "video", "audio", "image", "doc", "batch", "history", "settings" })
+        {
+            Go(key); await Task.Delay(key == "settings" ? 4000 : 1500);
+            Snap(Path.Combine(dir, "screen-" + key + ".png"));
+        }
+        Go("video"); await Task.Delay(600);
+        if (_pages["video"] is CategoryPage cp && App.StartupFiles.Length > 0) { cp.ConvertForTour(); await Task.Delay(9000); Go("batch"); await Task.Delay(1500); Snap(Path.Combine(dir, "screen-batch-running.png")); }
+        Application.Current.Shutdown();
+    }
+    void Snap(string file)
+    {
+        var el = (FrameworkElement)Content; el.UpdateLayout();
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)el.ActualWidth, (int)el.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        var dv = new DrawingVisual(); using (var dc = dv.RenderOpen()) { dc.DrawRectangle((Brush)FindResource("Bg"), null, new Rect(0, 0, el.ActualWidth, el.ActualHeight)); dc.DrawRectangle(new VisualBrush(el), null, new Rect(0, 0, el.ActualWidth, el.ActualHeight)); }
+        rtb.Render(dv);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+        using var fs = File.Create(file); enc.Save(fs);
     }
 
     public void Go(string key) { if (_nav.TryGetValue(key, out var rb)) { if (rb.IsChecked == true) Show(key); else rb.IsChecked = true; } }

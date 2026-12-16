@@ -49,6 +49,20 @@ jobs:
           Copy-Item engines publish/engines -Recurse
           if (!(Test-Path publish/CONVER.exe)) { throw "CONVER.exe не собран" }
 
+      - name: Проверка интерфейса (запуск и скриншоты всех разделов)
+        if: hashFiles('src/Conver/Conver.csproj') != ''
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          & ffmpeg -version | Out-Null 2>$null
+          & "engines/ffmpeg/bin/ffmpeg.exe" -y -loglevel error -f lavfi -i testsrc2=s=1280x720:r=30:d=6 -f lavfi -i sine=d=6 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$env:RUNNER_TEMP\Демо видео.mp4"
+          $p = Start-Process publish/CONVER.exe -ArgumentList @('--tour', "$pwd\out\screens", "$env:RUNNER_TEMP\Демо видео.mp4") -PassThru
+          if (!$p.WaitForExit(120000)) { $p.Kill(); throw "Интерфейс завис" }
+          Get-ChildItem out/screens
+          if ((Get-ChildItem out/screens -Filter *.png).Count -lt 7) { throw "Не все разделы открылись" }
+          $log = "$env:APPDATA\CONVER\errors.log"; if (Test-Path $log) { Get-Content $log; }
+          Compress-Archive out/screens/* out/screenshots.zip
+
       - name: Установщик
         if: hashFiles('src/Conver/Conver.csproj') != ''
         shell: pwsh
@@ -69,3 +83,4 @@ jobs:
           files: |
             out/CONVER-Setup.exe
             out/test-report.md
+            out/screenshots.zip
