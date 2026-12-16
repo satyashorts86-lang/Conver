@@ -407,7 +407,7 @@ class MainActivity : AppCompatActivity() {
     // ---------- documents ----------
     private fun docSettings(box: LinearLayout) {
         val o = dOpt
-        val outs = listOf("pdf" to "PDF (из изображений или TXT)", "jpg" to "JPG (страницы PDF)", "png" to "PNG (страницы PDF)")
+        val outs = listOf("pdf" to "PDF", "jpg" to "JPG (страницы)", "png" to "PNG (страницы)")
         val c = ui.card(ui.section("Формат"), ui.row("Сохранить как", outs.first { it.first == o.format }.second) { ui.choose("Формат", outs.map { it.second }, outs.indexOfFirst { it.first == o.format }) { o.format = outs[it].first; changed() } })
         if (o.format != "pdf" || files[Category.Document]!!.any { it.ext in Formats.ImageIn }) c.addView(ui.row("Разрешение", "${o.dpi} DPI") { ui.slider("Разрешение", 72f, 600f, o.dpi.toFloat(), 1f, { "${it.toInt()} DPI" }) { o.dpi = it.toInt(); changed() } })
         box.addView(c)

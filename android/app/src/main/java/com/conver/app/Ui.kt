@@ -47,8 +47,8 @@ class Ui(val c: Context) {
     /** "Label ........ Value ›" row that opens a picker */
     fun row(label: String, value: String, click: () -> Unit) = hbox().apply {
         background = ContextCompat.getDrawable(c, R.drawable.bg_row); setPadding(dp(12), dp(11), dp(8), dp(11)); layoutParams = lp(bottom = 6)
-        addView(text(label, 14f).apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
-        addView(text(value, 13.5f, R.color.cyan).apply { gravity = Gravity.END; maxWidth = dp(190) })
+        addView(text(label, 14f).apply { maxLines = 1; setPadding(0, 0, dp(10), 0) })
+        addView(text(value, 13.5f, R.color.cyan).apply { gravity = Gravity.END; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
         addView(ImageView(c).apply { setImageResource(R.drawable.ic_chevron); setColorFilter(col(R.color.muted)); layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)) })
         setOnClickListener { click() }
     }
